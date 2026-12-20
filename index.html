@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ALPHA DESK · 交易员晨盘决策台</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="brand-logo">α</div>
+      <div>
+        <h1>ALPHA DESK · 交易员晨盘决策台</h1>
+        <div class="meta" id="headerMeta">加载盘面数据中...</div>
+      </div>
+    </div>
+    <nav class="nav-pills">
+      <button class="nav-btn active" data-view="overview">全景晨报</button>
+      <button class="nav-btn" data-view="news">新闻情报中心</button>
+      <button class="nav-btn" data-view="breadth">盘面宽度与资金</button>
+      <button class="nav-btn" data-view="radar">量化选股雷达</button>
+      <button class="nav-btn" data-view="plan">日历与交易计划</button>
+    </nav>
+    <div class="top-actions">
+      <button class="chip-btn" id="btnColorMode">配色：红涨绿跌 (A股)</button>
+      <button class="btn-primary" id="btnAddNews">+ 录入今日快讯</button>
+    </div>
+  </div>
+</header>
+
+<section class="macro-strip">
+  <div class="macro-in" id="macroStrip"></div>
+</section>
+
+<main class="wrap">
+
+  <!-- ==================== 视图1：全景晨报 ==================== -->
+  <section class="view active" id="view-overview">
+    <div id="ovRegime"></div>
+
+    <div class="grid-12">
+      <!-- 左栏 7列：大盘 + 情绪温度计 + 精选重磅新闻 -->
+      <div class="col-7">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📊 核心指数与市场情绪温度计</h2>
+              <p class="card-sub">基于全 A 股真实日频交易数据实时聚合，一眼看清大小盘风格、量能与短线生态。</p>
+            </div>
+          </div>
+          <div class="idx-grid" id="ovIndices"></div>
+          <div id="ovThermo"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📰 今日必看重磅情报（Top 5 高影响力）</h2>
+              <p class="card-sub">每条均附交易员深度解读、传导路径、关联板块（点击标签可反查）与出处链接。</p>
+            </div>
+            <button class="btn-ghost" id="btnGoNews">查看全部 12+ 条情报 →</button>
+          </div>
+          <div class="news-list" id="ovNews"></div>
+        </div>
+      </div>
+
+      <!-- 右栏 5列：量化选股雷达 + 走势图 + 成交主战场 + 未来日历 -->
+      <div class="col-5">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">🎯 今日「低波慢牛 · 沪深300」雷达信号</h2>
+              <p class="card-sub">16年回测+294.5% / 最大回撤仅-21.92% · T+1开盘观察（按AMT20降序）</p>
+            </div>
+            <button class="btn-ghost" id="btnGoRadar">全部雷达 →</button>
+          </div>
+          <div class="tbl-wrap">
+            <table id="ovRadar">
+              <thead><tr><th>标的</th><th>收盘</th><th>涨跌</th><th>AMP</th><th>R20</th><th>AMT20</th><th>300权重</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📈 近60日大小盘相对强弱（50 vs 300 vs 500）</h2>
+              <p class="card-sub">直观监测“红利大盘 vs 中小成长”哑铃切换节奏。</p>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:#f59e0b"></i>上证50</span>
+            <span><i class="dot" style="background:#38bdf8"></i>沪深300</span>
+            <span><i class="dot" style="background:#a78bfa"></i>中证500</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="cOvIdx" height="190"></canvas>
+            <div class="tt" id="ttOvIdx"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">🔥 近25日全A成交额与上涨家数占比</h2>
+              <p class="card-sub">蓝色柱：全A成交额；折线：上涨家数占比（虚线为50%强弱分水岭）。</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="cOvBreadth" height="190"></canvas>
+            <div class="tt" id="ttOvBreadth"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">💰 大资金主战场 · 成交额 Top 8</h2>
+              <p class="card-sub">看清市场最核心人气容量票的赚钱效应与承接。</p>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table id="ovTopTurnover">
+              <thead><tr><th>股票</th><th>涨跌</th><th>成交额</th><th>5日涨跌</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📅 近期重磅宏观与交易日历</h2>
+            </div>
+            <button class="btn-ghost" id="btnGoCal">完整日历与笔记 →</button>
+          </div>
+          <div id="ovCalCompact"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 视图2：新闻情报中心 ==================== -->
+  <section class="view" id="view-news">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📰 交易员新闻情报中心（解读 · 关联板块 · 传导路径 · 出处）</h2>
+          <p class="card-sub">支持按分类、利好/利空方向、影响星级、关联板块与关键词多维过滤；点击任意新闻底部的 <code>#板块标签</code> 可一键聚合追踪。</p>
+        </div>
+        <button class="chip-btn" id="btnClearSec" style="display:none;">清除板块筛选 ✕</button>
+      </div>
+      <div class="filter-row">
+        <input id="nfSearch" type="text" placeholder="搜索新闻标题、解读、板块、出处..." style="width:260px;" />
+        <select id="nfCat"><option value="">全部分类</option></select>
+        <select id="nfImpact">
+          <option value="">全部影响方向</option>
+          <option value="利好">利好 / 偏多</option>
+          <option value="利空">利空 / 偏空</option>
+          <option value="中性">中性 / 结构分化</option>
+        </select>
+        <select id="nfStar">
+          <option value="0">全部星级</option>
+          <option value="4">4星及以上 (重点)</option>
+          <option value="5">5星重磅 (必看)</option>
+        </select>
+        <span id="nfCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+      </div>
+      <div class="news-list" id="fullNewsList"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 视图3：盘面宽度与资金 ==================== -->
+  <section class="view" id="view-breadth">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📊 宽基指数与情绪温度计全景</h2>
+        </div>
+      </div>
+      <div class="idx-grid" id="brIndices"></div>
+      <div id="brThermo"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🧱 五大交易所板块热力拆解（最新收盘日）</h2>
+          <p class="card-sub">中位数涨跌幅、涨家占比、板块总成交额与涨跌停家数。</p>
+        </div>
+      </div>
+      <div class="board-grid" id="boardTiles"></div>
+    </div>
+
+    <div class="grid-12">
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head"><div><h2 class="card-title">近60日大小盘相对强弱</h2></div></div>
+          <div class="legend">
+            <span><i class="dot" style="background:#f59e0b"></i>上证50</span>
+            <span><i class="dot" style="background:#38bdf8"></i>沪深300</span>
+            <span><i class="dot" style="background:#a78bfa"></i>中证500</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="cBrIdx" height="230"></canvas>
+            <div class="tt" id="ttBrIdx"></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head"><div><h2 class="card-title">近25日成交额与上涨家数占比</h2></div></div>
+          <div class="chart-wrap">
+            <canvas id="cBrBreadth" height="252"></canvas>
+            <div class="tt" id="ttBrBreadth"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-12">
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head"><div><h2 class="card-title">💰 全A成交额 Top 15 核心容量票</h2><p class="card-sub">资金主战场风向标</p></div></div>
+          <div class="tbl-wrap">
+            <table id="tblTopTurnover">
+              <thead><tr><th>股票</th><th>收盘</th><th>涨跌</th><th>5日</th><th>成交额</th><th>换手率</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head"><div><h2 class="card-title">🏛️ 沪深300前十大核心权重表现</h2><p class="card-sub">看清指数压舱石谁在护盘、谁在拖累</p></div></div>
+          <div class="tbl-wrap">
+            <table id="tblHS300Heavy">
+              <thead><tr><th>核心权重</th><th>300权重</th><th>收盘</th><th>涨跌</th><th>5日</th><th>成交额</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-12">
+      <div class="col-4">
+        <div class="card">
+          <div class="card-head"><div><h2 class="card-title">🚀 沪深300领涨 Top 8</h2></div></div>
+          <div class="tbl-wrap"><table id="tblHS300Gain"><thead><tr><th>股票</th><th>收盘</th><th>涨跌</th><th>成交额</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="card">
+          <div class="card-head"><div><h2 class="card-title">📉 沪深300领跌 Top 8</h2></div></div>
+          <div class="tbl-wrap"><table id="tblHS300Loss"><thead><tr><th>股票</th><th>收盘</th><th>涨跌</th><th>成交额</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="card">
+          <div class="card-head"><div><h2 class="card-title">⚡ 短线连板梯队（≥2连板）</h2></div></div>
+          <div class="tbl-wrap"><table id="tblLadder"><thead><tr><th>连板标的</th><th>收盘</th><th>涨跌</th><th>成交额</th><th>换手</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 视图4：量化选股雷达 ==================== -->
+  <section class="view" id="view-radar">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🎯 实战量化策略选股雷达（基于真实全A复权库每日自动扫描）</h2>
+          <p class="card-sub" id="radarDesc"></p>
+        </div>
+        <div class="tabs-sm" id="radarTabs">
+          <button class="tab-sm active" data-rk="hs300_today">低波慢牛 · 沪深300(今日)</button>
+          <button class="tab-sm" data-rk="hs300_5d">低波慢牛 · 沪深300(近5日)</button>
+          <button class="tab-sm" data-rk="all_today">低波慢牛 · 全A(今日)</button>
+          <button class="tab-sm" data-rk="jdip_hs300">J负值超跌 · 沪深300(今日)</button>
+        </div>
+      </div>
+      <div class="tbl-wrap" style="max-height:480px;">
+        <table id="tblRadarFull"><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📚 关联历史回测报告直达（2011–2026 全A无幸存者偏差验算）</h2>
+          <p class="card-sub">点击即可新窗口打开对应的完整离线交互式回测报告。</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a class="chip-btn" href="../a_share_data/backtest_lowvol_v5/report_hs300_lowvol.html" target="_blank">🏆 低波慢牛 · 沪深300权重版 (主推 +294.5% / MDD -21.9%) ↗</a>
+        <a class="chip-btn" href="../a_share_data/backtest_lowvol_v5/report_v5.html" target="_blank">📊 低波慢牛 V5 取消止盈全A报告 (+354.8%) ↗</a>
+        <a class="chip-btn" href="../a_share_data/backtest_lowvol_v5/report_unlimited_10w.html" target="_blank">💰 低波慢牛 口径二全信号买10万报告 ↗</a>
+        <a class="chip-btn" href="../a_share_data/backtest_j_dip/report.html" target="_blank">📉 J负值超跌反弹版回测报告 (+23.3% / MDD -11.5%) ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 视图5：日历与交易计划 ==================== -->
+  <section class="view" id="view-plan">
+    <div id="planRegime"></div>
+    <div class="grid-12">
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📅 未来两周核心财经与交割日历</h2>
+              <p class="card-sub">含宏观数据、LPR、期权交割与交易员应对预案。</p>
+            </div>
+          </div>
+          <div id="calList"></div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">✅ 交易员每日看盘纪律 Checklist</h2>
+              <p class="card-sub">勾选状态自动保存在浏览器本地，按交易日隔离。</p>
+            </div>
+          </div>
+          <div id="chkList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">⭐ 核心自选观察池（本地持久化）</h2>
+            </div>
+          </div>
+          <div class="filter-row">
+            <input id="wlCode" placeholder="代码 如 sh.600519" style="width:120px;" />
+            <input id="wlName" placeholder="名称" style="width:110px;" />
+            <input id="wlThesis" placeholder="核心交易逻辑 / 触发价位..." style="flex:1;min-width:160px;" />
+            <button class="btn-primary" id="btnAddWL">加入</button>
+          </div>
+          <div class="tbl-wrap">
+            <table id="tblWatchlist">
+              <thead><tr><th>标的</th><th style="text-align:left;">核心逻辑与盯盘锚点</th><th>操作</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📝 盘前 / 复盘随手记（自动保存）</h2>
+            </div>
+          </div>
+          <textarea id="traderNotes" rows="6" style="width:100%;line-height:1.6;"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer">
+    ALPHA DESK · 交易员晨盘决策台 · 本地数据引擎 <code>python trader_desk/build_desk.py</code> 一键刷新盘面与雷达 · 仅供交易研究复盘，不构成投资建议
+  </div>
+</main>
+
+<!-- 录入自定义新闻弹窗 -->
+<div class="modal-bg" id="newsModal">
+  <div class="modal">
+    <div class="card-head">
+      <h2 class="card-title">+ 录入今日自选快讯与交易员解读</h2>
+      <button class="chip-btn" id="btnCloseModal">关闭 ✕</button>
+    </div>
+    <form id="frmAddNews">
+      <div class="form-row"><label>新闻标题 *</label><input id="inTitle" required placeholder="例如：某部委发布XX行业重磅补贴细则" /></div>
+      <div class="grid-12" style="gap:10px;">
+        <div class="col-4 form-row"><label>分类</label><input id="inCat" placeholder="AI算力 / 宏观政策..." /></div>
+        <div class="col-4 form-row"><label>影响方向</label>
+          <select id="inImpact"><option value="利好">利好</option><option value="中性偏多">中性偏多</option><option value="中性">中性</option><option value="中性偏空">中性偏空</option><option value="利空">利空</option></select>
+        </div>
+        <div class="col-4 form-row"><label>影响星级 (1-5)</label>
+          <select id="inScore"><option value="5">5星 (重磅)</option><option value="4" selected>4星 (重点)</option><option value="3">3星 (一般)</option><option value="2">2星</option></select>
+        </div>
+      </div>
+      <div class="grid-12" style="gap:10px;">
+        <div class="col-6 form-row"><label>关联板块（逗号或空格分隔）</label><input id="inSectors" placeholder="半导体设备, 国产算力, 电网" /></div>
+        <div class="col-6 form-row"><label>时效周期</label><input id="inHorizon" value="短线题材" /></div>
+      </div>
+      <div class="grid-12" style="gap:10px;">
+        <div class="col-6 form-row"><label>出处媒体</label><input id="inSource" placeholder="财联社 / 证券时报 / 交易所公告" /></div>
+        <div class="col-6 form-row"><label>原文链接（选填）</label><input id="inUrl" placeholder="https://..." /></div>
+      </div>
+      <div class="form-row"><label>新闻摘要</label><textarea id="inSummary" rows="2" placeholder="客观事实要点..."></textarea></div>
+      <div class="form-row"><label>交易员深度解读</label><textarea id="inInterp" rows="3" placeholder="预期差在哪？市场是否已定价？如何操作？"></textarea></div>
+      <div class="form-row"><label>传导路径（选填）</label><input id="inTrans" placeholder="催化 → 订单/估值 → 板块龙头" /></div>
+      <div class="form-row"><label>盯盘观察点（选填）</label><input id="inWatch" placeholder="看竞价量能/核心中军承接..." /></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="submit" class="btn-primary">保存到情报中心</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="desk_data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
