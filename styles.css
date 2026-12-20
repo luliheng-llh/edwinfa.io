@@ -358,4 +358,6 @@ canvas { width: 100%; display: block; border-radius: 8px; }
 .summary-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .sum-pill { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 12px; color: var(--text2); }
 .sum-pill b { margin-left: 5px; font-size: 13.5px; }
+@media (max-width: 1120px) { #cbKpis, #shPropKpis { grid-template-columns: repeat(3, 1fr) !important; } }
+@media (max-width: 640px) { #cbKpis, #shPropKpis { grid-template-columns: repeat(2, 1fr) !important; } }
 

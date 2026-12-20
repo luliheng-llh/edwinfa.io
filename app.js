@@ -873,11 +873,418 @@
     }
   }
 
+  // ==================== CONVERTIBLE BONDS (可转债行情与策略) ====================
+  let curCbPool = "dblow";
+  let cbQuery = "";
+
+  function renderCB() {
+    const cb = D.convertible_bonds;
+    if (!cb || !cb.overview) return;
+    const ov = cb.overview;
+    document.getElementById("cbSubMeta").textContent =
+      `最新收盘日：${cb.latest_date} · 存续 ${ov.count} 只转债（总规模 ${ov.total_size_yi} 亿）· 实时联动全 A 正股 5 日涨跌与资金流向`;
+    document.getElementById("cbRefLinks").innerHTML = (cb.refs || []).map(r =>
+      `<a class="src-link" href="${r.source_url}" target="_blank" rel="noopener">${r.source_name}：${r.title.slice(0, 16)}… ↗</a>`
+    ).join("");
+
+    document.getElementById("cbKpis").innerHTML = `
+      <div class="stat-mini"><div class="k">集思录转债等权指数</div><div class="v">${ov.jsl_price.toFixed(2)}</div><div class="s">当日 ${fmtPct(ov.jsl_pct1d)}</div></div>
+      <div class="stat-mini"><div class="k">全市场温度</div><div class="v c-acc">${ov.temperature.toFixed(1)}°C</div><div class="s">${ov.temperature < 35 ? '冷静偏低 · 适合左侧双低' : (ov.temperature > 70 ? '偏热 · 防杀溢价' : '中性震荡区间')}</div></div>
+      <div class="stat-mini"><div class="k">价格中位数 / 均价</div><div class="v">${ov.mid_price.toFixed(2)}元</div><div class="s">均价 ${ov.avg_price.toFixed(2)}元 · 价值中位 ${ov.mid_conv_val}</div></div>
+      <div class="stat-mini"><div class="k">转股溢价率中位数</div><div class="v c-neu">${ov.mid_prem.toFixed(2)}%</div><div class="s">全市场平均双低 ${ov.avg_dblow.toFixed(1)}</div></div>
+      <div class="stat-mini"><div class="k">当日成交额 / 换手</div><div class="v">${ov.volume_yi.toFixed(1)}亿</div><div class="s">换手率 ${ov.turnover_rt}% · 规模 ${ov.total_size_yi}亿</div></div>
+      <div class="stat-mini"><div class="k">强赎预警 / 不强赎</div><div class="v"><span class="c-down">${ov.redeem_alert_cnt}</span> / <span class="c-up">${ov.no_redeem_cnt}</span></div><div class="s">只（${ov.redeem_alert_cnt}只临近最后交易日）</div></div>
+    `;
+
+    // Redeem alerts table
+    const ra = cb.redeem_alerts || [];
+    document.querySelector("#tblCbRedeem tbody").innerHTML = ra.length ? ra.map(b => `
+      <tr>
+        <td><b>${b.name}</b> <span class="c-muted">${b.code}</span></td>
+        <td><span class="tag tag-bear">${b.status}</span></td>
+        <td><b style="color:#fca5a5;">${b.last_trade_date || "待公告"}</b></td>
+        <td><b>${b.price.toFixed(2)}</b></td>
+        <td>${b.redeem_price ? b.redeem_price.toFixed(2) : "—"}</td>
+        <td>${b.redeem_loss_pct !== null ? `<b style="color:#ef4444;">${b.redeem_loss_pct.toFixed(2)}%</b>` : `<span class="c-muted">按公告赎回价</span>`}</td>
+        <td>${b.conv_val.toFixed(2)}</td>
+        <td>${fmtPct(b.prem_pct)}</td>
+        <td>${b.stk_name} (${fmtPct(b.stk_pct5d, 1)})</td>
+        <td>${b.rem_size.toFixed(2)}亿</td>
+      </tr>
+    `).join("") : `<tr><td colspan="10" style="text-align:center;color:var(--muted)">当前无已公告强赎预警标的</td></tr>`;
+
+    // Strategies cards
+    document.getElementById("cbStrategies").innerHTML = (cb.strategies || []).map(st => `
+      <div class="col-6">
+        <div class="news-card" style="height:100%;">
+          <div class="nc-top"><span style="font-weight:700;font-size:14px;color:#f8fafc;">${st.name}</span><span class="tag tag-cat">${st.tag}</span></div>
+          <div class="nc-subbox" style="margin-bottom:7px;"><b>📐 筛选与轮动规则</b>${st.rule}</div>
+          <div class="nc-subbox" style="margin-bottom:7px;"><b>🌡️ 当前市况适配</b>${st.regime_fit}</div>
+          <div class="nc-subbox"><b>⚠️ 核心风控底线</b>${st.risk}</div>
+        </div>
+      </div>
+    `).join("");
+
+    renderCbPool();
+  }
+
+  function renderCbPool() {
+    const cb = D.convertible_bonds;
+    if (!cb) return;
+    const map = {
+      dblow: { list: cb.pool_dblow || [], desc: "剔除已公告强赎、待上市100元及剩期<0.4年标的，按 双低值（现价 + 溢价率%）由低到高筛选前 20 只。" },
+      lowprice: { list: cb.pool_lowprice || [], desc: "筛选现价 85–118 元、剩余规模 ≥1.5 亿、未公告强赎的债底防御型转债（按现价升序前 15 只）。" },
+      noredeem: { list: cb.pool_no_redeem || [], desc: "精选已发布「公告不强赎」承诺的标的（免短期强赎杀溢价黑天鹅），按双低值升序排列前 15 只。" },
+      discount: { list: cb.pool_discount || [], desc: "全市场转股溢价率 ≤5% 的高股性/负溢价套利观察池（含折价转股套利机会，按溢价率升序）。" },
+    };
+    const cfg = map[curCbPool] || map.dblow;
+    document.getElementById("cbPoolDesc").textContent = cfg.desc;
+    const filtered = cfg.list.filter(b => {
+      if (!cbQuery) return true;
+      return `${b.name} ${b.code} ${b.stk_name} ${b.stk_code}`.toLowerCase().includes(cbQuery.toLowerCase());
+    });
+    document.getElementById("cbPoolCount").textContent = `显示 ${filtered.length} / ${cfg.list.length} 只转债`;
+    document.querySelector("#tblCbPool tbody").innerHTML = filtered.length ? filtered.map(b => `
+      <tr>
+        <td><b>${b.name}</b> <span class="c-muted">${b.code}</span></td>
+        <td><b>${b.price.toFixed(2)}</b></td>
+        <td>${b.conv_val.toFixed(2)}</td>
+        <td>${fmtPct(b.prem_pct)}</td>
+        <td class="c-acc"><b>${b.dblow.toFixed(2)}</b></td>
+        <td>${b.rem_size.toFixed(2)}亿</td>
+        <td>${b.rem_yrs.toFixed(2)}年</td>
+        <td><span class="tag ${b.status === '公告不强赎' ? 'tag-bull' : 'tag-cat'}">${b.status}</span></td>
+        <td><b>${b.stk_name}</b> <span class="c-muted">${b.stk_code.slice(3)}</span></td>
+        <td>${fmtPct(b.stk_pct1d)}</td>
+        <td>${fmtPct(b.stk_pct5d)}</td>
+        <td>${fmtFlow(b.stk_flow5d)}</td>
+      </tr>
+    `).join("") : `<tr><td colspan="12" style="text-align:center;color:var(--muted)">无匹配转债</td></tr>`;
+  }
+
+  function drawCbCharts() {
+    const cb = D.convertible_bonds;
+    if (!cb || !cb.series_60d) return;
+    // 1. 60-day Dual Axis: JSL Equal-Weight Index (left) vs Market Temperature (right)
+    const canvas = document.getElementById("cCbTrend");
+    const tt = document.getElementById("ttCbTrend");
+    const s = cb.series_60d;
+    const n = s.dates.length;
+    if (n < 2) return;
+    const pMin = Math.min(...s.jsl_price) * 0.99, pMax = Math.max(...s.jsl_price) * 1.01;
+    const tMin = 0, tMax = Math.max(50, Math.ceil(Math.max(...s.temp) / 10) * 10 + 10);
+    const padL = 52, padR = 44, padT = 16, padB = 26;
+
+    function renderTrend(hi) {
+      const p = prepCanvas(canvas);
+      if (!p) return;
+      const { ctx, w, h } = p;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const xOf = i => padL + (i / Math.max(1, n - 1)) * pw;
+      const yP = v => padT + (1 - (v - pMin) / (pMax - pMin)) * ph;
+      const yT = v => padT + (1 - (v - tMin) / (tMax - tMin)) * ph;
+
+      ctx.strokeStyle = "rgba(148,163,184,0.12)"; ctx.lineWidth = 1;
+      ctx.fillStyle = "#8ea0c0"; ctx.font = "10.5px sans-serif";
+      for (let k = 0; k <= 4; k++) {
+        const vp = pMin + (pMax - pMin) * (k / 4);
+        const vt = tMin + (tMax - tMin) * (k / 4);
+        const y = yP(vp);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        ctx.textAlign = "right"; ctx.fillText(vp.toFixed(0), padL - 5, y + 4);
+        ctx.textAlign = "left"; ctx.fillText(vt.toFixed(0) + "°C", w - padR + 5, y + 4);
+      }
+      ctx.textAlign = "center";
+      for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 6))) ctx.fillText(s.dates[i].slice(5), xOf(i), h - 8);
+
+      // Index line
+      ctx.beginPath();
+      s.jsl_price.forEach((v, i) => { if (i === 0) ctx.moveTo(xOf(i), yP(v)); else ctx.lineTo(xOf(i), yP(v)); });
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2; ctx.stroke();
+      // Temperature line
+      ctx.beginPath();
+      s.temp.forEach((v, i) => { if (i === 0) ctx.moveTo(xOf(i), yT(v)); else ctx.lineTo(xOf(i), yT(v)); });
+      ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.8; ctx.stroke();
+
+      if (hi !== null && hi >= 0 && hi < n) {
+        const hx = xOf(hi);
+        ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, h - padB); ctx.stroke();
+        ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(hx, yP(s.jsl_price[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(hx, yT(s.temp[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    renderTrend(null);
+    if (tt) {
+      canvas.onmousemove = e => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const idx = Math.max(0, Math.min(n - 1, Math.round(((mx - padL) / (rect.width - padL - padR)) * (n - 1))));
+        renderTrend(idx);
+        tt.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${s.dates[idx]}</div>
+          <div>等权指数：<b>${s.jsl_price[idx]}</b> · 价格中位：<b>${s.mid_price[idx]}元</b></div>
+          <div>溢价率中位：<b>${s.mid_prem[idx]}%</b> · 市场温度：<b>${s.temp[idx]}°C</b></div>
+          <div>当日成交额：<b>${s.vol_yi[idx]}亿</b></div>`;
+        tt.style.display = "block";
+        tt.style.left = Math.max(6, mx + 14 + tt.offsetWidth > rect.width ? mx - tt.offsetWidth - 12 : mx + 12) + "px";
+        tt.style.top = "10px";
+      };
+      canvas.onmouseleave = () => { tt.style.display = "none"; renderTrend(null); };
+    }
+
+    // 2. Price Bucket Distribution Bar Chart
+    const cB = document.getElementById("cCbBuckets");
+    const pB = prepCanvas(cB);
+    if (pB) {
+      const { ctx, w, h } = pB;
+      const bks = cb.buckets || [];
+      const padL2 = 38, padR2 = 12, padT2 = 24, padB2 = 36;
+      const pw = w - padL2 - padR2, ph = h - padT2 - padB2;
+      const maxC = Math.max(10, ...bks.map(x => x.cnt)) * 1.18;
+      const slot = pw / bks.length;
+      const bw = Math.max(18, slot * 0.56);
+      const upCol = cssVar("--up"), dnCol = cssVar("--down");
+      bks.forEach((b, i) => {
+        const x = padL2 + i * slot + (slot - bw) / 2;
+        const bh = (b.cnt / maxC) * ph;
+        const y = padT2 + ph - bh;
+        ctx.fillStyle = b.pct >= 0 ? upCol : dnCol;
+        ctx.globalAlpha = 0.78;
+        ctx.fillRect(x, y, bw, bh);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(`${b.cnt}只`, x + bw / 2, y - 5);
+        ctx.fillStyle = b.pct >= 0 ? upCol : dnCol; ctx.font = "10.5px sans-serif";
+        ctx.fillText(`${b.pct >= 0 ? '+' : ''}${b.pct}%`, x + bw / 2, h - 20);
+        ctx.fillStyle = "#93a4c4";
+        ctx.fillText(b.label, x + bw / 2, h - 6);
+      });
+    }
+  }
+
+  // ==================== SHANGHAI REAL ESTATE (上海房地产行情) ====================
+  function renderShProperty() {
+    const sp = D.sh_property;
+    if (!sp || !sp.summary) return;
+    const sm = sp.summary;
+
+    document.getElementById("shPropRegime").innerHTML = `
+      <div class="regime-box">
+        <div class="r-title"><span>🏙️ 上海楼市核心研判：${sm.regime_title}</span><span class="r-pos">10Y国债 ${sm.cgb_10y_hint} vs 租金回报 ${sm.rent_yield_range}</span></div>
+        <p>${sm.trader_comment}</p>
+      </div>
+    `;
+
+    document.getElementById("shPropKpis").innerHTML = `
+      <div class="stat-mini"><div class="k">11月二手房网签</div><div class="v c-up">${sm.nov_deals.toLocaleString()}套</div><div class="s">环比 +${sm.nov_mom}% / 同比 +${sm.nov_yoy}%</div></div>
+      <div class="stat-mini"><div class="k">2026前11月累计</div><div class="v">${sm.ytd_deals_wan}万+套</div><div class="s">已提前超越2025全年总量</div></div>
+      <div class="stat-mini"><div class="k">11月70城二手房价</div><div class="v c-up">+${sm.nov_price_mom}% 环比</div><div class="s">同比 +${sm.nov_price_yoy}%（领跑70城）</div></div>
+      <div class="stat-mini"><div class="k">二手房挂牌库存</div><div class="v c-acc">${sm.listing_drop_wan}万套</div><div class="s">较年初高点降幅 ${sm.listing_drop_pct}%+</div></div>
+      <div class="stat-mini"><div class="k">全市平均租金回报</div><div class="v c-up">${sm.rent_yield_range}</div><div class="s">刚需/产业小户型 ${sm.rent_yield_high}</div></div>
+      <div class="stat-mini"><div class="k">成交结构主力</div><div class="v">300万内/置换</div><div class="s">卖一买一置换占比超六成</div></div>
+    `;
+
+    document.querySelector("#tblShDistricts tbody").innerHTML = (sp.districts || []).map(d => `
+      <tr>
+        <td><b>${d.name}</b></td>
+        <td><span class="tag tag-cat">${d.tier.split("·")[0].trim()}</span></td>
+        <td><b>${d.price_wan.toFixed(1)}万/㎡</b></td>
+        <td class="c-up"><b>${d.rent_yield.toFixed(2)}%</b></td>
+        <td style="text-align:left;white-space:normal;color:var(--text2);">${d.tag}</td>
+      </tr>
+    `).join("");
+
+    document.querySelector("#tblCrossAsset tbody").innerHTML = (sp.cross_asset || []).map(a => `
+      <tr>
+        <td><b>${a.asset}</b></td>
+        <td class="c-acc"><b>${a.yield}</b></td>
+        <td>${a.liquidity}</td>
+        <td>${a.risk}</td>
+        <td style="text-align:left;white-space:normal;color:var(--text2);">${a.note}</td>
+      </tr>
+    `).join("");
+
+    document.getElementById("shPolicyList").innerHTML = (sp.policies || []).map(p => `
+      <div style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+          <span class="evt-date">📅 ${p.date}</span>
+          <a class="src-link" href="${p.source_url}" target="_blank" rel="noopener">直达【${p.source_name}】原文 ↗</a>
+        </div>
+        <div style="font-weight:700;font-size:13px;margin-bottom:2px;">${p.title}</div>
+        <div style="font-size:12px;color:var(--text2);">${p.impact}</div>
+      </div>
+    `).join("");
+
+    // Sector pulse strip & related A-share stocks
+    const sec = sp.sector_pulse || { pct1d: 0, pct5d: 0, pct20d: 0, flow5d_yi: 0, vol_ratio: 1, spark15: [] };
+    document.getElementById("shSecPulse").innerHTML = `
+      <div class="pulse-strip">
+        <div class="spark-box">${sparkSvg(sec.spark15)}<div class="sp-cap">上海地产链近15日走势</div></div>
+        <div class="pulse-kpis">
+          <div class="pk-item"><div class="k">板块当日涨跌</div><div class="v">${fmtPct(sec.pct1d)}</div></div>
+          <div class="pk-item"><div class="k">板块近5日涨幅</div><div class="v">${fmtPct(sec.pct5d)}</div></div>
+          <div class="pk-item"><div class="k">板块近20日涨幅</div><div class="v">${fmtPct(sec.pct20d)}</div></div>
+          <div class="pk-item"><div class="k">板块5日资金流</div><div class="v">${fmtFlow(sec.flow5d_yi)}</div></div>
+          <div class="pk-item"><div class="k">板块近5日量比</div><div class="v c-acc">${(sec.vol_ratio || 1).toFixed(2)}x</div></div>
+        </div>
+      </div>
+    `;
+
+    document.querySelector("#tblShStocks tbody").innerHTML = (sp.stock_pulses || []).map(st => `
+      <tr>
+        <td><b>${st.name}</b> <span class="c-muted">${st.code}</span></td>
+        <td style="text-align:left;color:var(--text2);">${st.role}</td>
+        <td>${st.close.toFixed(2)}</td>
+        <td>${fmtPct(st.pct1d)}</td>
+        <td><b>${fmtPct(st.pct5d)}</b></td>
+        <td>${fmtPct(st.pct20d)}</td>
+        <td>${st.amt1d_yi.toFixed(1)}亿</td>
+        <td>${fmtFlow(st.flow1d_yi)}</td>
+        <td><b>${fmtFlow(st.flow5d_yi)}</b></td>
+      </tr>
+    `).join("");
+  }
+
+  function drawShPropCharts() {
+    const sp = D.sh_property;
+    if (!sp) return;
+
+    // 1. 2026 Monthly Second-hand Deals Bar Chart
+    const c1 = document.getElementById("cShDeals");
+    const tt1 = document.getElementById("ttShDeals");
+    const arr = sp.monthly_deals_2026 || [];
+    if (arr.length) {
+      const n = arr.length;
+      const maxD = Math.max(...arr.map(x => x.deals)) * 1.15;
+      const padL = 48, padR = 16, padT = 20, padB = 28;
+      function renderDeals(hi) {
+        const p = prepCanvas(c1);
+        if (!p) return;
+        const { ctx, w, h } = p;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const slot = pw / n, bw = Math.max(12, slot * 0.58);
+        const yOf = v => padT + (1 - v / maxD) * ph;
+
+        ctx.strokeStyle = "rgba(148,163,184,0.12)"; ctx.lineWidth = 1;
+        ctx.fillStyle = "#8ea0c0"; ctx.font = "10.5px sans-serif";
+        for (let k = 0; k <= 4; k++) {
+          const v = maxD * (k / 4);
+          const y = yOf(v);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+          ctx.textAlign = "right"; ctx.fillText((v / 10000).toFixed(1) + "万", padL - 5, y + 4);
+        }
+        // Reference lines: 1.5w & 2.5w
+        [{ v: 15000, c: "#f59e0b", l: "1.5万荣枯线" }, { v: 25000, c: cssVar("--up"), l: "2.5万繁荣线" }].forEach(rl => {
+          const y = yOf(rl.v);
+          ctx.strokeStyle = rl.c; ctx.setLineDash([4, 4]);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = rl.c; ctx.textAlign = "right"; ctx.fillText(rl.l, w - padR - 4, y - 4);
+        });
+        arr.forEach((d, i) => {
+          const x = padL + i * slot + (slot - bw) / 2;
+          const y = yOf(d.deals);
+          ctx.fillStyle = hi === i ? "#38bdf8" : (d.deals >= 25000 ? "rgba(56,189,248,0.78)" : "rgba(148,163,184,0.45)");
+          ctx.fillRect(x, y, bw, h - padB - y);
+          ctx.fillStyle = "#cbd5e1"; ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText((d.deals / 10000).toFixed(1), x + bw / 2, y - 4);
+          ctx.fillStyle = "#8ea0c0";
+          ctx.fillText(d.month.replace("2026-", ""), x + bw / 2, h - 8);
+        });
+      }
+      renderDeals(null);
+      if (tt1) {
+        c1.onmousemove = e => {
+          const rect = c1.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const idx = Math.max(0, Math.min(n - 1, Math.floor(((mx - padL) / (rect.width - padL - padR)) * n)));
+          renderDeals(idx);
+          const d = arr[idx];
+          tt1.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">${d.month}</div><div>二手房网签：<b>${d.deals.toLocaleString()} 套</b></div><div style="color:#93a4c4;">${d.note}</div>`;
+          tt1.style.display = "block";
+          tt1.style.left = Math.max(6, mx + 14 + tt1.offsetWidth > rect.width ? mx - tt1.offsetWidth - 12 : mx + 12) + "px";
+          tt1.style.top = "10px";
+        };
+        c1.onmouseleave = () => { tt1.style.display = "none"; renderDeals(null); };
+      }
+    }
+
+    // 2. 15 Districts Price Bars + Rent Yield Line
+    const c2 = document.getElementById("cShDistricts");
+    const tt2 = document.getElementById("ttShDistricts");
+    const ds = sp.districts || [];
+    if (ds.length) {
+      const n = ds.length;
+      const maxP = 12.0, maxR = 3.2;
+      const padL = 42, padR = 40, padT = 18, padB = 34;
+      function renderDist(hi) {
+        const p = prepCanvas(c2);
+        if (!p) return;
+        const { ctx, w, h } = p;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const slot = pw / n, bw = Math.max(8, slot * 0.56);
+        const yP = v => padT + (1 - v / maxP) * ph;
+        const yR = v => padT + (1 - v / maxR) * ph;
+
+        ctx.strokeStyle = "rgba(148,163,184,0.12)"; ctx.lineWidth = 1;
+        ctx.fillStyle = "#8ea0c0"; ctx.font = "10px sans-serif";
+        for (let k = 0; k <= 4; k++) {
+          const vp = maxP * (k / 4), vr = maxR * (k / 4), y = yP(vp);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+          ctx.textAlign = "right"; ctx.fillText(vp.toFixed(0) + "万", padL - 4, y + 3);
+          ctx.textAlign = "left"; ctx.fillText(vr.toFixed(1) + "%", w - padR + 4, y + 3);
+        }
+        ds.forEach((d, i) => {
+          const x = padL + i * slot + (slot - bw) / 2;
+          const y = yP(d.price_wan);
+          const col = d.price_wan >= 8 ? "#a78bfa" : (d.price_wan >= 6 ? "#38bdf8" : (d.price_wan >= 4 ? "#2dd4bf" : "#94a3b8"));
+          ctx.fillStyle = hi === i ? "#f59e0b" : col;
+          ctx.globalAlpha = hi === i ? 0.95 : 0.72;
+          ctx.fillRect(x, y, bw, h - padB - y);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#93a4c4"; ctx.textAlign = "center"; ctx.font = "10px sans-serif";
+          ctx.fillText(d.name.replace("区", "").slice(0, 2), x + bw / 2, h - 10);
+        });
+        // Rent yield line
+        ctx.beginPath();
+        ds.forEach((d, i) => {
+          const cx = padL + i * slot + slot / 2;
+          const cy = yR(d.rent_yield);
+          if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+        });
+        ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.stroke();
+        ds.forEach((d, i) => {
+          const cx = padL + i * slot + slot / 2;
+          ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(cx, yR(d.rent_yield), hi === i ? 4 : 2.5, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+      renderDist(null);
+      if (tt2) {
+        c2.onmousemove = e => {
+          const rect = c2.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const idx = Math.max(0, Math.min(n - 1, Math.floor(((mx - padL) / (rect.width - padL - padR)) * n)));
+          renderDist(idx);
+          const d = ds[idx];
+          tt2.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">${d.name}（${d.tier}）</div>
+            <div>参考均价：<b>${d.price_wan.toFixed(1)} 万/㎡</b> · 租金回报：<b>${d.rent_yield.toFixed(2)}%</b></div>
+            <div style="color:#93a4c4;">${d.tag}</div>`;
+          tt2.style.display = "block";
+          tt2.style.left = Math.max(6, mx + 14 + tt2.offsetWidth > rect.width ? mx - tt2.offsetWidth - 12 : mx + 12) + "px";
+          tt2.style.top = "10px";
+        };
+        c2.onmouseleave = () => { tt2.style.display = "none"; renderDist(null); };
+      }
+    }
+  }
+
   function renderAllVisibleCharts() {
     drawIndexCompare("cOvIdx", "ttOvIdx");
     drawIndexCompare("cBrIdx", "ttBrIdx");
     drawBreadthChart("cOvBreadth", "ttOvBreadth");
     drawBreadthChart("cBrBreadth", "ttBrBreadth");
+    drawCbCharts();
+    drawShPropCharts();
   }
 
   // ==================== NAVIGATION & MODALS ====================
@@ -899,8 +1306,21 @@
     applyColorMode();
     renderRumors();
     renderReports();
+    renderCB();
+    renderShProperty();
     renderAllVisibleCharts();
   };
+
+  // CB pool tabs & search
+  document.querySelectorAll("#cbPoolTabs .tab-sm").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("#cbPoolTabs .tab-sm").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curCbPool = btn.dataset.pk;
+      renderCbPool();
+    };
+  });
+  document.getElementById("cbSearch").oninput = e => { cbQuery = e.target.value.trim(); renderCbPool(); };
 
   // News filters
   document.getElementById("nfSearch").oninput = e => { newsState.q = e.target.value.trim(); renderNewsViews(); };
@@ -1011,6 +1431,8 @@
   renderNewsViews();
   renderRumors();
   renderReports();
+  renderCB();
+  renderShProperty();
   renderMarketTables();
   renderRadars();
   renderCalendarAndPlan();
