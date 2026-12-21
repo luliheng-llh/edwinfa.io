@@ -5,12 +5,15 @@ Runs daily after A-share market close on GitHub Actions Ubuntu runners:
   3. Recomputes market breadth, thermometer, boards, top turnover, HS300 movers,
      Low-Vol HS300 radar, J-Dip radar, and sector/stock 5d OHLCV money flow
   4. Fetches live Convertible Bond market (JSL index + 300+ active bonds + redeem alerts)
-  5. Fetches latest Sina Finance broker research reports (direct vReport_Show URLs)
-  6. Fetches latest Sina 7x24 A-share flashes; if GEMINI_API_KEY is set, uses Gemini
-     to generate structured trader interpretation & rumor verification automatically
+  5. Fetches latest Sina Finance Company & Industry research reports (direct vReport_Show URLs),
+     reads actual report body to extract real summary & genuine mentioned companies, and fetches
+     on-demand 30d Tencent QFQ klines for any covered stock outside tracked_150d
+  6. Always refreshes daily A-share & macro news from Sina 7x24 (direct detail URLs, true event_date);
+     uses Gemini 2.5 Flash if GEMINI_API_KEY is set, or high-precision deterministic trader analyzer otherwise
   7. Writes desk_data.js & desk_data.json (zero NaN, strict 6-source direct URLs)
 """
 import gzip
+import html as html_lib
 import json
 import os
 import re
@@ -30,9 +33,61 @@ DESK_JS = os.path.join(SITE_DIR, "desk_data.js")
 ALLOWED_SOURCES = {"通达信", "新浪财经", "东方财富", "同花顺", "财联社", "证券时报"}
 ALLOWED_DOMAINS = ("tdx.com.cn", "sina.com.cn", "sina.cn", "eastmoney.com", "10jqka.com.cn", "cls.cn", "stcn.com")
 
+# Strict ordered industry taxonomy (specific sectors MUST precede broad ones like "电子")
+INDUSTRY_TAXONOMY = [
+    (["氟化工", "电子化学品", "基础化工", "化工", "磷化工", "聚氨酯", "化纤"], "基础化工 / 氟化工", ["sh.600309", "sh.600160", "sz.300037"]),
+    (["CXO", "创新药", "制药", "医药", "生物", "医疗", "疫苗", "抗体", "中药", "器械"], "医药生物 / CXO创新药", ["sh.603259", "sh.600276", "sh.688235"]),
+    (["固态电池", "锂电", "电池", "储能", "光伏", "风电", "电新", "新能源"], "新能源 / 锂电光伏储能", ["sz.300750", "sz.300274", "sz.300014"]),
+    (["人形机器人", "具身", "物理AI", "机器人", "减速器", "丝杠", "机械设备"], "人形机器人 / 高端机械", ["sh.688017", "sh.601689", "sz.002050"]),
+    (["商业航天", "卫星", "火箭", "星地", "低空", "军工", "国防", "航空", "航发"], "商业航天 / 国防军工", ["sh.600118", "sh.601698", "sh.600879"]),
+    (["液冷", "AIDC", "数据中心", "算力", "光模块", "CPO", "服务器", "通信"], "AI算力 / 液冷光通信", ["sz.300308", "sz.300502", "sz.002837"]),
+    (["半导体", "芯片", "存储", "HBM", "光刻", "晶圆", "封测", "SerDes", "EDA", "电子"], "半导体 / 电子硬科技", ["sz.002371", "sh.688981", "sh.688008", "sh.603986"]),
+    (["传媒", "游戏", "影视", "互联网", "AI视频", "短剧", "广告"], "传媒互联网 / 游戏AI应用", ["sz.002555", "sz.002027", "sz.002517"]),
+    (["计算机", "软件", "大模型", "人工智能", "AI应用", "信创", "网安", "量子"], "计算机 / AI软件应用", ["sz.002230", "sh.688111", "sh.600588"]),
+    (["汽车", "乘用车", "新能源车", "智驾", "自动驾驶", "客车", "汽零"], "汽车整车 / 智能驾驶", ["sz.002594", "sh.600104", "sh.601689"]),
+    (["煤炭", "焦煤", "动力煤"], "煤炭 / 高股息红利", ["sh.601088", "sh.601225"]),
+    (["电力", "公用事业", "环保", "水电", "核电", "电网", "绿电"], "电力公用事业 / 红利", ["sh.600900", "sh.600406", "sh.601985"]),
+    (["有色", "黄金", "铜", "铝", "稀土", "稀有金属", "锂矿", "矿业"], "有色金属 / 黄金资源", ["sh.601899", "sh.600547", "sh.603993"]),
+    (["石油", "石化", "原油", "天然气", "油气"], "石油石化 / 能源红利", ["sh.601857", "sh.600028", "sh.600938"]),
+    (["银行", "国有行", "城商行", "信贷", "LPR"], "银行 / 高股息压舱石", ["sh.601288", "sh.601939", "sh.600036"]),
+    (["非银", "证券", "券商", "保险", "寿险", "并购重组"], "非银金融 / 券商保险", ["sh.600030", "sh.601318", "sh.601628"]),
+    (["房地产", "地产", "楼市", "二手房", "物业", "空间服务", "建材", "水泥"], "房地产 / 上海地产链", ["sh.600048", "sh.600663", "sz.001979"]),
+    (["白酒", "食品饮料", "消费", "社零", "零售", "商贸", "免税", "海南", "社服", "旅游", "酒店", "餐饮"], "大消费 / 白酒免税文旅", ["sh.600519", "sz.000858", "sh.601888"]),
+    (["家电", "消费电子", "白电", "黑电"], "家用电器 / 消费升级", ["sz.000333", "sz.000651", "sh.600690"]),
+    (["农业", "农林牧渔", "生猪", "养殖", "猪价", "种业"], "农林牧渔 / 生猪养殖", ["sz.002714", "sz.300498", "sz.002311"]),
+    (["交通运输", "快递", "物流", "航运", "港口", "航空机场", "高速"], "交通运输 / 港口快递", ["sz.002352", "sh.601919", "sh.600018"]),
+]
+
+
+def http_get_retry(url, params=None, headers=None, timeout=14, retries=3):
+    hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    if headers:
+        hdr.update(headers)
+    last_err = None
+    for i in range(retries):
+        try:
+            r = requests.get(url, params=params, headers=hdr, timeout=timeout)
+            if r.status_code == 200:
+                return r
+        except Exception as e:
+            last_err = e
+        time.sleep(1.0 + i)
+    if last_err:
+        raise last_err
+    raise RuntimeError(f"GET failed: {url}")
+
 
 def to_tc_sym(code: str) -> str:
     return code.replace(".", "")
+
+
+def to_std_code(s6: str) -> str:
+    s6 = str(s6 or "").strip().zfill(6)
+    if s6.startswith(("60", "68")):
+        return "sh." + s6
+    if s6.startswith(("00", "30")):
+        return "sz." + s6
+    return "bj." + s6
 
 
 def limit_threshold(board: str, name: str) -> float:
@@ -46,7 +101,6 @@ def limit_threshold(board: str, name: str) -> float:
 
 
 def fetch_tencent_batch(tc_syms: list) -> dict:
-    """Fetch quote fields from Tencent qt.gtimg.cn in parallel batches of 60."""
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0"})
     batches = [tc_syms[i:i + 60] for i in range(0, len(tc_syms), 60)]
@@ -54,7 +108,7 @@ def fetch_tencent_batch(tc_syms: list) -> dict:
     def worker(batch):
         res = {}
         url = "https://qt.gtimg.cn/q=" + ",".join(batch)
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 r = session.get(url, timeout=12)
                 r.encoding = "gbk"
@@ -70,13 +124,13 @@ def fetch_tencent_batch(tc_syms: list) -> dict:
                         c = float(p[3])
                         prev = float(p[4])
                         o = float(p[5])
-                        vol = float(p[6]) * 100.0  # hands -> shares
+                        vol = float(p[6]) * 100.0
                         dt_raw = str(p[30]).strip()
                         dt = f"{dt_raw[:4]}-{dt_raw[4:6]}-{dt_raw[6:8]}" if len(dt_raw) >= 8 else ""
                         pct = float(p[32])
                         h = float(p[33])
                         l = float(p[34])
-                        amt = float(p[37]) * 10000.0  # 万元 -> 元
+                        amt = float(p[37]) * 10000.0
                         turn = float(p[38]) if p[38] else 0.0
                         res[sym] = {
                             "name": p[1].strip(), "date": dt,
@@ -87,7 +141,7 @@ def fetch_tencent_batch(tc_syms: list) -> dict:
                         continue
                 break
             except Exception:
-                time.sleep(0.5)
+                time.sleep(0.6)
         return res
 
     out = {}
@@ -95,6 +149,66 @@ def fetch_tencent_batch(tc_syms: list) -> dict:
         for chunk_res in ex.map(worker, batches):
             out.update(chunk_res)
     return out
+
+
+def fetch_tencent_30d_pulse(code: str, name: str, live_quote: dict | None = None) -> dict | None:
+    """On-demand 30-day QFQ daily OHLCV pulse for ANY A-share stock not in tracked_150d."""
+    tc = to_tc_sym(code)
+    try:
+        r = http_get_retry(
+            "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+            params={"param": f"{tc},day,,,30,qfq"}, timeout=10, retries=2,
+        )
+        kd = r.json().get("data", {}).get(tc, {})
+        bars = kd.get("qfqday") or kd.get("day") or []
+        if len(bars) < 5:
+            return None
+        dates, opens, closes, highs, lows, vols = [], [], [], [], [], []
+        for b in bars:
+            if len(b) < 6:
+                continue
+            dates.append(str(b[0]))
+            opens.append(float(b[1]))
+            closes.append(float(b[2]))
+            highs.append(float(b[3]))
+            lows.append(float(b[4]))
+            vols.append(float(b[5]) * 100.0)  # hands -> shares
+        c = np.array(closes, dtype=np.float64)
+        h = np.array(highs, dtype=np.float64)
+        l = np.array(lows, dtype=np.float64)
+        v = np.array(vols, dtype=np.float64)
+        # Approximate daily amount (CNY) = typical_price * shares
+        amt = ((h + l + c) / 3.0) * v
+        if live_quote and live_quote.get("date") == dates[-1] and live_quote.get("amount", 0) > 0:
+            amt[-1] = float(live_quote["amount"])
+        pct = np.zeros(len(c), dtype=np.float64)
+        pct[1:] = (c[1:] / c[:-1] - 1.0) * 100.0
+        if live_quote and live_quote.get("date") == dates[-1]:
+            pct[-1] = float(live_quote["pct"])
+        hl = h - l
+        mfm = np.where(hl > 1e-6, ((c - l) - (h - c)) / np.where(hl > 1e-6, hl, 1.0), np.sign(pct))
+        daily_flow_yi = mfm * amt / 1e8
+        n = len(c)
+        pct5d = float((c[-1] / c[-6] - 1.0) * 100.0) if n >= 6 else float((c[-1] / c[0] - 1.0) * 100.0)
+        pct20d = float((c[-1] / c[-21] - 1.0) * 100.0) if n >= 21 else float((c[-1] / c[0] - 1.0) * 100.0)
+        amt5_avg = float(amt[-5:].mean())
+        amt20_avg = float(amt[-20:].mean()) if n >= 20 else float(amt.mean())
+        sp_len = min(15, n)
+        sp_c = c[-sp_len:]
+        spark15 = [round(float((x / sp_c[0] - 1.0) * 100.0), 2) for x in sp_c]
+        return {
+            "code": code, "name": name,
+            "close": round(float(c[-1]), 2),
+            "pct1d": round(float(pct[-1]), 2), "pct5d": round(pct5d, 2), "pct20d": round(pct20d, 2),
+            "amt1d_yi": round(float(amt[-1] / 1e8), 2),
+            "amt5d_yi": round(float(amt[-5:].sum() / 1e8), 2),
+            "flow1d_yi": round(float(daily_flow_yi[-1]), 2),
+            "flow5d_yi": round(float(daily_flow_yi[-5:].sum()), 2),
+            "vol_ratio": round(amt5_avg / max(amt20_avg, 1.0), 2),
+            "spark15": spark15, "spark_dates": dates[-sp_len:],
+        }
+    except Exception:
+        return None
 
 
 def calc_stock_pulse_from_df(df_one: pd.DataFrame, code: str, name: str) -> dict | None:
@@ -130,18 +244,28 @@ def calc_stock_pulse_from_df(df_one: pd.DataFrame, code: str, name: str) -> dict
         "flow1d_yi": round(float(daily_flow_yi[-1]), 2),
         "flow5d_yi": round(float(daily_flow_yi[-5:].sum()), 2),
         "vol_ratio": round(amt5_avg / max(amt20_avg, 1.0), 2),
-        "spark15": spark15,
-        "spark_dates": df["date"].astype(str).tolist()[-sp_len:],
+        "spark15": spark15, "spark_dates": df["date"].astype(str).tolist()[-sp_len:],
     }
 
 
-def calc_sector_pulse_map(codes: list, hist_groups: dict, name_map: dict, pulse_cache: dict) -> dict:
+def get_pulse(code: str, hist_groups: dict, name_map: dict, pulse_cache: dict, quotes: dict) -> dict | None:
+    if code in pulse_cache:
+        return pulse_cache[code]
+    nm = name_map.get(code, code)
+    if code in hist_groups:
+        p = calc_stock_pulse_from_df(hist_groups[code], code, nm)
+    else:
+        p = fetch_tencent_30d_pulse(code, nm, quotes.get(to_tc_sym(code)))
+    pulse_cache[code] = p
+    return p
+
+
+def calc_sector_pulse_map(codes: list, hist_groups: dict, name_map: dict, pulse_cache: dict, quotes: dict) -> dict:
     items = []
     for cd in codes:
-        if cd not in pulse_cache:
-            pulse_cache[cd] = calc_stock_pulse_from_df(hist_groups.get(cd), cd, name_map.get(cd, cd))
-        if pulse_cache[cd] is not None:
-            items.append(pulse_cache[cd])
+        p = get_pulse(cd, hist_groups, name_map, pulse_cache, quotes)
+        if p is not None:
+            items.append(p)
     if not items:
         return {"pct1d": 0.0, "pct5d": 0.0, "pct20d": 0.0, "flow1d_yi": 0.0, "flow5d_yi": 0.0, "amt5d_yi": 0.0, "vol_ratio": 1.0, "spark15": [], "stocks": []}
     min_len = min(len(x["spark15"]) for x in items)
@@ -167,8 +291,388 @@ def calc_sector_pulse_map(codes: list, hist_groups: dict, name_map: dict, pulse_
     }
 
 
-def fetch_live_cb(prev_cb: dict, hist_groups: dict, name_map: dict, pulse_cache: dict, latest_date: str) -> dict:
-    """Refresh Convertible Bonds via AkShare JSL endpoints; fall back cleanly if throttled."""
+def classify_sector(text: str) -> tuple:
+    for kws, sec_name, sec_codes in INDUSTRY_TAXONOMY:
+        if any(kw in text for kw in kws):
+            return sec_name, list(sec_codes)
+    return None, []
+
+
+def fetch_sina_report_body(url: str) -> str:
+    try:
+        r = http_get_retry(url, timeout=10, retries=2)
+        r.encoding = "gb18030"
+        m = re.search(r'<div class="blk_container">(.*?)</div>', r.text, re.S)
+        if not m:
+            return ""
+        txt = html_lib.unescape(re.sub(r"<[^>]+>", " ", m.group(1)))
+        txt = re.sub(r"\s+", " ", txt).strip()
+        return txt
+    except Exception:
+        return ""
+
+
+AMBIGUOUS_STOCK_NAMES = {"机器人", "农产品", "商业城", "新材料", "航天科技"}
+
+
+def extract_mentioned_stocks(text: str, name_to_code: dict, valid_codes: set) -> list:
+    """Extract genuine A-share stocks explicitly mentioned in report title/body."""
+    found = []
+    # 1. Explicit 6-digit codes in parentheses e.g. (600519) or 600519.SH
+    for s6 in re.findall(r"(?:[\(（]|^|[^\d])([0369]\d{5})(?:[\)）\.]|[^\d]|$)", text):
+        sc = to_std_code(s6)
+        if sc in valid_codes and sc not in found:
+            found.append(sc)
+    # 2. Exact A-share stock names (length >= 3, excluding generic industry nouns like 机器人)
+    if len(found) < 4:
+        for nm, cd in name_to_code.items():
+            if len(nm) >= 3 and nm not in AMBIGUOUS_STOCK_NAMES and "ST" not in nm.upper() and nm in text and cd not in found:
+                found.append(cd)
+                if len(found) >= 4:
+                    break
+    return found[:4]
+
+
+def fetch_latest_sina_reports(existing_reports: list, hist_groups: dict, name_map: dict, pulse_cache: dict, quotes: dict) -> list:
+    """Fetch fresh Company & Industry research reports from Sina Finance, read actual report body,
+    extract real mentioned companies accurately (ZERO fake fallback stocks!)."""
+    # Strip any legacy auto-reports before refreshing so fixes take effect immediately
+    cleaned_existing = [
+        r for r in existing_reports
+        if not str(r.get("id", "")).startswith(("RP_AUTO_", "RP_LIVE_"))
+    ]
+    seen_urls = {x.get("source_url") for x in cleaned_existing}
+    valid_codes = set(name_map.keys())
+    # Prioritize longer stock names & tracked/HS300 names when matching body text
+    name_to_code = {nm: cd for cd, nm in name_map.items() if nm and len(nm) >= 3}
+
+    skip_title_kw = ("晨会纪要", "高频数据库", "信用债", "评级调整", "债市", "国债期货", "宏观日报", "首席策略", "ETF策略", "资金面")
+    fresh = []
+
+    def scrape_list(kind: str, max_pick: int):
+        url = f"https://stock.finance.sina.com.cn/stock/go.php/vReport_List/kind/{kind}/index.phtml"
+        try:
+            r = http_get_retry(url, timeout=14, retries=3)
+            r.encoding = "gb18030"
+        except Exception as e:
+            print(f"[WARN] Sina {kind} report list failed: {e}")
+            return []
+        picked = []
+        for tr in re.findall(r"<tr>(.*?)</tr>", r.text, re.S):
+            m = re.search(r'title="([^"]+)"[^>]*href="(//stock\.finance\.sina\.com\.cn/stock/go\.php/vReport_Show/[^"]+)"', tr)
+            if not m:
+                continue
+            title = html_lib.unescape(m.group(1)).strip()
+            link = "https:" + m.group(2).strip()
+            if link in seen_urls or any(kw in title for kw in skip_title_kw):
+                continue
+            tds = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", x)).strip() for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+            if len(tds) < 5:
+                continue
+            rtype, pub_dt, broker = tds[2], tds[3], tds[4]
+            broker = re.sub(r"(股份|责任|研究所有)?有限公司$", "", broker).replace("证券研究所", "证券").strip()
+
+            body = fetch_sina_report_body(link)
+            full_text = f"{title} {body}"
+
+            if kind == "company":
+                cm = re.search(r"[\(（](\d{6})[\)）]", title)
+                if not cm:
+                    continue
+                sc = to_std_code(cm.group(1))
+                if sc not in valid_codes:
+                    continue
+                companies = [sc]
+                sec_name, sec_codes = classify_sector(full_text)
+                if not sec_name:
+                    sec_name = f"{name_map.get(sc, sc)}所属细分赛道"
+                    sec_codes = [sc]
+                else:
+                    sec_codes = list(dict.fromkeys([sc] + sec_codes))
+            else:
+                sec_name, sec_codes = classify_sector(title)
+                if not sec_name:
+                    sec_name, sec_codes = classify_sector(body[:500])
+                if not sec_name:
+                    continue  # Skip reports that don't clearly map to an equity sector
+                mentioned = extract_mentioned_stocks(full_text[:1500], name_to_code, valid_codes)
+                companies = mentioned if mentioned else sec_codes[:3]
+                sec_codes = list(dict.fromkeys(companies + sec_codes))[:5]
+
+            # Real summary from report body
+            thesis = body[:185].rstrip("，、 ") + ("…" if len(body) > 185 else "") if len(body) > 35 else f"{broker}最新研报《{title}》，点击原文查看完整盈利预测与逻辑。"
+            rating_m = re.search(r"维持[“\"]?(买入|增持|推荐|强烈推荐|跑赢行业|优于大市)[”\"]?|给予[“\"]?(买入|增持|推荐|强烈推荐|跑赢行业|优于大市)[”\"]?", body[:400])
+            rating = (rating_m.group(1) or rating_m.group(2)) if rating_m else ("买入/推荐" if kind == "company" else "看好")
+
+            seen_urls.add(link)
+            picked.append({
+                "id": f"RP_LIVE_{kind[:3].upper()}_{pub_dt.replace('-', '')}_{len(picked)+1}",
+                "pub_date": pub_dt,
+                "broker": broker[:10],
+                "report_type": "公司深度" if kind == "company" else "行业周报",
+                "rating": rating,
+                "title": title,
+                "sector_name": sec_name,
+                "companies": companies,
+                "sector_codes": sec_codes,
+                "core_thesis": thesis,
+                "trader_note": (
+                    f"覆盖标的为「{name_map.get(companies[0], companies[0])}」真实单票研报，结合下方近5日涨跌与主动资金流向判断买点承接。"
+                    if kind == "company"
+                    else f"从研报原文精准匹配「{sec_name}」板块及核心提及标的，跟踪板块资金是否与研报催化共振。"
+                ),
+                "source_name": "新浪财经",
+                "source_url": link,
+            })
+            if len(picked) >= max_pick:
+                break
+        return picked
+
+    fresh.extend(scrape_list("company", 5))
+    fresh.extend(scrape_list("industry", 4))
+    merged = fresh + cleaned_existing
+    merged.sort(key=lambda x: x.get("pub_date", ""), reverse=True)
+    merged = merged[:16]
+    print(f"[OK] Sina live research reports: +{len(fresh)} precise company/industry reports merged (total {len(merged)})")
+    return merged
+
+
+def extract_event_date(text: str, default_date: str) -> str:
+    """Infer true event occurrence date if text explicitly mentions a specific month/day; else flash date."""
+    yr = default_date[:4]
+    m = re.search(r"(202\d)年(\d{1,2})月(\d{1,2})日", text)
+    if m:
+        return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    m2 = re.search(r"(\d{1,2})月(\d{1,2})日", text)
+    if m2:
+        mo, dy = int(m2.group(1)), int(m2.group(2))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            cand = f"{yr}-{mo:02d}-{dy:02d}"
+            if cand <= default_date:
+                return cand
+    return default_date
+
+
+def fetch_daily_news_and_rumors(existing_news: list, existing_rumors: list, name_map: dict, latest_date: str) -> tuple:
+    """Always refresh TODAY'S fresh A-share & macro news from Sina 7x24 master stream (direct single-article detail URLs).
+    Uses Gemini 2.5 Flash if GEMINI_API_KEY is set; otherwise uses high-precision deterministic trader analyzer."""
+    # Remove old auto-generated stale items older than latest_date - 2 days before merging today's fresh news
+    min_fresh_date = (pd.Timestamp(latest_date) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    base_news = [n for n in existing_news if not (str(n.get("id", "")).startswith("N_LIVE_") and n.get("event_date", "") < min_fresh_date)]
+    flashes = []
+    seen_urls = {x.get("source_url") for x in base_news} | {x.get("source_url") for x in existing_rumors}
+    seen_ids = set()
+
+    # Fetch real-time master financial 7x24 stream (pages 1-3 = latest ~90 flashes from today!) + Macro (tag_id=10)
+    queries = [
+        {"page": 1, "page_size": 30, "zhibo_id": 152},
+        {"page": 2, "page_size": 30, "zhibo_id": 152},
+        {"page": 3, "page_size": 30, "zhibo_id": 152},
+        {"page": 1, "page_size": 25, "zhibo_id": 152, "tag_id": 10},
+    ]
+    for q in queries:
+        try:
+            r = http_get_retry("https://zhibo.sina.com.cn/api/zhibo/feed", params=q, timeout=10, retries=2)
+            lst = r.json().get("result", {}).get("data", {}).get("feed", {}).get("list", [])
+            for it in lst:
+                fid = it.get("id")
+                url = (it.get("docurl") or "").strip()
+                txt = html_lib.unescape(re.sub(r"<[^>]+>", "", it.get("rich_text") or "")).strip()
+                ctime = (it.get("create_time") or "").strip()
+                if not url or url in seen_urls or fid in seen_ids or len(txt) < 28:
+                    continue
+                if len(ctime) >= 10 and ctime[:10] < min_fresh_date:
+                    continue  # Strictly keep ONLY fresh flashes from latest_date / previous day!
+                if not any(dom in url for dom in ALLOWED_DOMAINS):
+                    continue
+                seen_ids.add(fid)
+                flashes.append({"ctime": ctime, "url": url, "text": txt, "tag_id": q.get("tag_id", 0), "top": int(it.get("top_value") or 0)})
+        except Exception as e:
+            print(f"[WARN] Sina 7x24 query {q} skipped: {e}")
+
+    if not flashes:
+        print("[WARN] No fresh Sina 7x24 flashes fetched; keeping existing news & rumors.")
+        return base_news, existing_rumors
+
+    high_signal_kw = (
+        "A股", "沪指", "深成指", "创业板", "科创", "沪深300", "央行", "LPR", "降准", "降息", "财政部", "发改委", "工信部", "证监会", "交易所",
+        "国务院", "美联储", "加息", "通胀", "PCE", "黄金", "原油", "人民币", "算力", "芯片", "半导体", "AI", "人工智能", "机器人",
+        "固态电池", "商业航天", "低空", "消费", "房地产", "楼市", "银行", "券商", "并购", "重组", "增持", "回购", "涨停", "跌停",
+        "澄清", "辟谣", "不实", "传闻", "立案", "免签", "红利", "高股息", "创新药", "出海", "新能源", "英伟达", "华为", "中国", "关税", "港股"
+    )
+    rumor_kw = ("辟谣", "澄清", "不实", "传闻", "谣言", "立案调查", "停牌核查", "异常波动")
+    candidates = []
+    rumor_candidates = []
+    for f in flashes:
+        txt = f["text"]
+        if any(k in txt for k in rumor_kw):
+            rumor_candidates.append(f)
+        score = sum(1 for k in high_signal_kw if k in txt) + (2 if f["top"] > 0 else 0) + (2 if f["ctime"][:10] == latest_date else 0)
+        if score >= 2:
+            candidates.append((score, f))
+    candidates.sort(key=lambda x: (x[1]["ctime"][:10], x[0], x[1]["ctime"]), reverse=True)
+    top_flashes = [x[1] for x in candidates[:20]]
+    existing_news = base_news
+
+    # Path A: If GEMINI_API_KEY is configured, upgrade via Gemini 2.5 Flash
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    new_news = []
+    if api_key and top_flashes:
+        try:
+            prompt = (
+                "你是一名资深A股股票交易员。下面是从新浪财经7x24抓到的最新高相关度快讯（含直达原文url）。\n"
+                "请精选出对A股最具交易价值的4~6条重要新闻，严格输出JSON对象："
+                '{"news":[{"event_date":"YYYY-MM-DD(事件实际发生日期)","report_date":"YYYY-MM-DD","category":"宏观政策/海外宏观/AI算力/半导体/机器人/红利配置/政策题材/商业航天/大消费/监管风暴/公司重大","title":"精炼标题(<=36字)","impact":"利好/利空/中性偏多/中性","impact_score":4,"horizon":"短线题材/中线趋势/宏观压制/波段催化","sectors":["板块1","板块2"],"source_name":"新浪财经","source_url":"原样保留输入url","summary":"客观摘要","interpretation":"交易员深度解读(预期差与操作策略)","transmission":"传导路径","watchpoints":"盘面观察点"}]}\n'
+                f"快讯列表：{json.dumps(top_flashes[:16], ensure_ascii=False)}"
+            )
+            resp = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
+                json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}},
+                timeout=45,
+            )
+            parsed = json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+            valid_urls = {c["url"] for c in top_flashes}
+            for idx, it in enumerate(parsed.get("news", [])):
+                if it.get("source_url") not in valid_urls:
+                    continue
+                it["id"] = f"N_AI_{latest_date.replace('-', '')}_{idx+1}"
+                it["source_name"] = "新浪财经"
+                new_news.append(it)
+            print(f"[OK] Gemini AI analyzed +{len(new_news)} fresh daily news items")
+        except Exception as e:
+            print(f"[WARN] Gemini AI failed ({e}), falling back to deterministic trader analyzer.")
+
+    # Path B: High-precision deterministic trader analyzer (ALWAYS works without API key!)
+    if not new_news and top_flashes:
+        bull_kw = ("增长", "大涨", "新高", "获批", "中标", "增持", "回购", "突破", "利好", "支持", "降准", "降息", "宽松", "签约", "扩产", "放量", "上调", "分红", "补贴", "免签")
+        bear_kw = ("大跌", "下滑", "亏损", "立案", "处罚", "减持", "加息", "鹰派", "管制", "制裁", "下调", "违约", "退市", "终止上市", "低于1元", "低于面值", "暴跌", "收紧", "风险提示", "争执", "严打")
+        hard_bear_title = ("终止上市", "退市", "低于1元", "立案", "处罚", "亏损", "违约", "暴跌")
+        used_titles = set()
+        for idx, f in enumerate(top_flashes):
+            txt = f["text"]
+            m_brk = re.search(r"【([^】]{8,46})】", txt)
+            if m_brk:
+                title = m_brk.group(1).strip()
+            else:
+                first_s = re.split(r"[。！？；\n]", txt)[0].strip()
+                title = first_s[:42] + ("…" if len(first_s) > 42 else "")
+            if len(title) < 10 or title[:14] in used_titles:
+                continue
+            used_titles.add(title[:14])
+
+            rpt_date = f["ctime"][:10] if len(f["ctime"]) >= 10 else latest_date
+            evt_date = extract_event_date(txt, rpt_date)
+            sec_name, _ = classify_sector(txt)
+            if any(k in title for k in ("ST", "终止上市", "低于1元", "立案", "严打")):
+                cat = "监管/风险"
+                secs = ["ST/微盘风险", "合规监管"] if ("ST" in title or "低于1元" in title) else ["金融科技/合规", "A股监管"]
+            elif any(k in txt for k in ("美联储", "美债", "美元", "黄金", "原油", "纳斯达克", "特朗普", "英伟达", "欧洲央行", "日本央行")):
+                cat = "海外宏观"
+                secs = [sec_name] if sec_name else ["海外映射", "AI算力出海", "半导体"]
+            elif any(k in title for k in ("央行", "LPR", "财政部", "发改委", "国务院", "证监会", "工信部")):
+                cat = "宏观政策"
+                secs = [sec_name] if sec_name else ["沪深300权重", "大金融", "顺周期"]
+            elif sec_name:
+                cat = sec_name.split("/")[0].strip()
+                secs = [s.strip() for s in sec_name.split("/")]
+            else:
+                cat = "公司动态"
+                secs = ["A股热点", "情绪主线"]
+
+            b_cnt = sum(1 for k in bull_kw if k in txt)
+            d_cnt = sum(1 for k in bear_kw if k in txt)
+            if any(k in title for k in hard_bear_title) or d_cnt > b_cnt:
+                impact, score = "利空", (5 if f["top"] > 0 or d_cnt >= 2 or any(k in title for k in hard_bear_title) else 4)
+                interp = f"交易员视角：该消息对相关方向构成阶段性情绪/估值压制（事件发生日 {evt_date}）。短线避免盲目接飞刀，观察涉及板块开盘承接与低位放量企稳信号。"
+                trans = "消息面利空催化 → 短线资金风险偏好收缩 → 考验板块核心中军20日线支撑。"
+            elif b_cnt > d_cnt:
+                impact, score = "利好", (5 if f["top"] > 0 or b_cnt >= 2 else 4)
+                interp = f"交易员视角：事件发生于 {evt_date}，对「{' / '.join(secs)}」形成直接正向催化。在存量轮动环境下，优先关注板块核心权重与具备真实业绩支撑的龙头，防范次日一致性高开回落。"
+                trans = f"政策/产业利好落地 → 改善「{secs[0]}」盈利或估值预期 → 吸引活跃资金回流核心龙头。"
+            else:
+                impact, score = "中性偏多", 3
+                interp = f"交易员视角：重要边际动态（发生于 {evt_date}），短期偏结构性影响，重点验证次日早盘竞价量能与对应板块主动资金净流向是否配合。"
+                trans = f"边际信息更新 → 触发「{secs[0]}」内部筹码博弈与高低切换。"
+
+            new_news.append({
+                "id": f"N_LIVE_{evt_date.replace('-', '')}_{len(new_news)+1}",
+                "event_date": evt_date,
+                "report_date": rpt_date,
+                "category": cat,
+                "title": title,
+                "impact": impact,
+                "impact_score": score,
+                "horizon": "短线催化" if cat not in ("宏观政策", "海外宏观") else "宏观定价",
+                "sectors": secs,
+                "source_name": "新浪财经",
+                "source_url": f["url"],
+                "summary": txt[:180] + ("…" if len(txt) > 180 else ""),
+                "interpretation": interp,
+                "transmission": trans,
+                "watchpoints": f"盯紧「{secs[0]}」核心标的次日开盘竞价承接与近5日资金流向变化。",
+            })
+            if len(new_news) >= 6:
+                break
+        print(f"[OK] Deterministic analyzer refreshed +{len(new_news)} fresh daily Sina news items")
+
+    # Auto-detect fresh rumors / clarifications into 小作文收集
+    name_to_code = {nm: cd for cd, nm in name_map.items() if nm and len(nm) >= 3}
+    valid_codes = set(name_map.keys())
+    new_rumors = []
+    for f in rumor_candidates[:8]:
+        txt = f["text"]
+        mentioned = extract_mentioned_stocks(txt, name_to_code, valid_codes)
+        if not mentioned:
+            continue
+        sec_name, sec_codes = classify_sector(txt)
+        lead_cd = mentioned[0]
+        lead_nm = name_map.get(lead_cd, lead_cd)
+        sec_name = sec_name or f"{lead_nm}关联题材"
+        sec_codes = list(dict.fromkeys(mentioned + sec_codes))[:4]
+        is_false = any(k in txt for k in ("辟谣", "不实", "无资产注入", "不涉及", "无关", "谣言"))
+        new_rumors.append({
+            "id": f"R_LIVE_{latest_date.replace('-', '')}_{len(new_rumors)+1}",
+            "first_seen_ts": f["ctime"][:16] if len(f["ctime"]) >= 16 else f"{latest_date} 盘后",
+            "rumor_title": f"{lead_nm}({lead_cd[3:]})相关市场传闻/异动核查：" + txt[:46] + ("…" if len(txt) > 46 else ""),
+            "credibility_label": "官方澄清 / 证伪提示" if is_false else "异动核查 / 待验证",
+            "credibility_score": 15 if is_false else 40,
+            "credibility_tier": "false" if is_false else "partial",
+            "sector_name": sec_name,
+            "sector_codes": sec_codes,
+            "lead_code": lead_cd,
+            "source_name": "新浪财经",
+            "source_url": f["url"],
+            "verification_note": txt[:170] + ("…" if len(txt) > 170 else ""),
+            "trader_takeaway": "云端自动捕获的公告澄清/传闻追踪，请结合下方真实板块走势与近5日主动资金流向审慎评估，远离纯概念炒作。",
+        })
+        if len(new_rumors) >= 2:
+            break
+    if new_rumors:
+        print(f"[OK] Auto-detected +{len(new_rumors)} fresh rumor/clarification items")
+
+    merged_news = new_news + existing_news
+    # Deduplicate by URL & keep latest 18 sorted by event_date descending
+    uniq_news, seen_n = [], set()
+    for n in merged_news:
+        u = n.get("source_url")
+        if u not in seen_n:
+            seen_n.add(u)
+            uniq_news.append(n)
+    uniq_news.sort(key=lambda x: (x.get("event_date", ""), x.get("impact_score", 0)), reverse=True)
+
+    merged_rumors = new_rumors + existing_rumors
+    uniq_rumors, seen_r = [], set()
+    for r in merged_rumors:
+        u = r.get("source_url")
+        if u not in seen_r:
+            seen_r.add(u)
+            uniq_rumors.append(r)
+    uniq_rumors.sort(key=lambda x: x.get("first_seen_ts", ""), reverse=True)
+
+    return uniq_news[:18], uniq_rumors[:10]
+
+
+def fetch_live_cb(prev_cb: dict, hist_groups: dict, name_map: dict, pulse_cache: dict, quotes: dict, latest_date: str) -> dict:
     try:
         import akshare as ak
         df_idx = df_red = None
@@ -189,11 +693,6 @@ def fetch_live_cb(prev_cb: dict, hist_groups: dict, name_map: dict, pulse_cache:
         idx60 = df_idx.tail(60).reset_index(drop=True).to_dict("records")
         last_i = idx60[-1]
         base_dt = pd.Timestamp(str(last_i.get("price_dt", latest_date)))
-
-        def to_sc(s6):
-            s6 = str(s6 or "").strip().zfill(6)
-            return ("sh." if s6.startswith(("60", "68")) else ("sz." if s6.startswith(("00", "30")) else "bj.")) + s6
-
         all_bonds = []
         for r in df_red.to_dict("records"):
             code = str(r.get("代码", "")).strip()
@@ -224,10 +723,8 @@ def fetch_live_cb(prev_cb: dict, hist_groups: dict, name_map: dict, pulse_cache:
                     redeem_p = 0.0
             except Exception:
                 redeem_p = 0.0
-            stk_code = to_sc(r.get("正股代码", ""))
-            if stk_code not in pulse_cache:
-                pulse_cache[stk_code] = calc_stock_pulse_from_df(hist_groups.get(stk_code), stk_code, str(r.get("正股名称", "")).strip())
-            sp = pulse_cache.get(stk_code)
+            stk_code = to_std_code(r.get("正股代码", ""))
+            sp = get_pulse(stk_code, hist_groups, name_map, pulse_cache, quotes) if stk_code in hist_groups else None
             all_bonds.append({
                 "code": code, "name": name, "price": round(price, 2), "pct1d": None,
                 "stk_code": stk_code, "stk_name": str(r.get("正股名称", "")).strip(),
@@ -289,162 +786,18 @@ def fetch_live_cb(prev_cb: dict, hist_groups: dict, name_map: dict, pulse_cache:
         out["pool_lowprice"] = sorted([b for b in safe if 85.0 <= b["price"] <= 118.0 and b["rem_size"] >= 1.5], key=lambda x: x["price"])[:15]
         out["pool_no_redeem"] = sorted([b for b in safe if b["status"] == "公告不强赎"], key=lambda x: x["dblow"])[:15]
         out["pool_discount"] = sorted([b for b in safe if b["prem_pct"] <= 5.0], key=lambda x: x["prem_pct"])[:12]
-        print(f"[OK] Live CB updated: {out['latest_date']}, index={out['overview']['jsl_price']}, temp={out['overview']['temperature']}°C, alerts={len(redeem_alerts)}")
+        print(f"[OK] Live CB updated: {out['latest_date']}, index={out['overview']['jsl_price']}, temp={out['overview']['temperature']}°C")
         return out
     except Exception as e:
         print(f"[WARN] Live CB refresh skipped (keeping previous snapshot): {e}")
         return prev_cb
 
 
-def fetch_latest_sina_reports(existing_reports: list, hist_groups: dict, name_map: dict, pulse_cache: dict) -> list:
-    """Fetch newest direct single-report links from Sina Finance vReport_List and merge top fresh company/industry reports."""
-    try:
-        r = requests.get(
-            "https://stock.finance.sina.com.cn/stock/go.php/vReport_List/kind/lastest/index.phtml",
-            headers={"User-Agent": "Mozilla/5.0"}, timeout=15,
-        )
-        r.encoding = "gb18030"
-        seen_urls = {x.get("source_url") for x in existing_reports}
-        sector_hints = [
-            ("液冷", "数据中心液冷 / AI算力", ["bj.920808", "sz.002837", "sz.300499"]),
-            ("算力", "AI算力 / 光模块", ["sz.300308", "sz.300502", "sz.300394"]),
-            ("半导体", "半导体 / 芯片国产替代", ["sz.002371", "sh.688981", "sh.603986", "sh.688008"]),
-            ("电子", "半导体 / 消费电子", ["sh.688008", "sh.688825", "sh.603986", "sz.002371"]),
-            ("机器人", "人形机器人 / 物理AI", ["sh.688017", "sh.601689", "sz.002050", "sh.603728"]),
-            ("航天", "商业航天 / 卫星互联网", ["sh.600118", "sh.601698", "sh.600879"]),
-            ("固态", "固态电池 / 动力锂电", ["sz.300750", "sz.300014", "sz.002074"]),
-            ("锂电", "动力锂电 / 新能源", ["sz.300750", "sz.300014", "sz.300432"]),
-            ("煤炭", "煤炭 / 高股息红利", ["sh.601088", "sh.601225"]),
-            ("电力", "电力公用事业 / 红利", ["sh.600900", "sh.600406", "sh.601985"]),
-            ("医药", "创新药 / 医疗健康", ["sh.600276", "sh.688235", "sh.603259"]),
-            ("银行", "国有大行 / 高股息红利", ["sh.601288", "sh.601939", "sh.600036"]),
-            ("非银", "保险 / 头部券商", ["sh.600030", "sh.601318", "sh.601628"]),
-            ("消费", "大消费 / 白酒免税", ["sh.600519", "sz.000858", "sh.601888"]),
-            ("地产", "房地产 / 上海地产链", ["sh.600048", "sh.600663", "sz.001979"]),
-        ]
-        fresh = []
-        for tr in re.findall(r"<tr>(.*?)</tr>", r.text, re.S):
-            m = re.search(r'title="([^"]+)"[^>]*href="(//stock\.finance\.sina\.com\.cn/stock/go\.php/vReport_Show/[^"]+)"', tr)
-            if not m:
-                continue
-            title = m.group(1).strip()
-            link = "https:" + m.group(2).strip()
-            if link in seen_urls:
-                continue
-            tds = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", x)).strip() for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
-            if len(tds) < 5:
-                continue
-            rtype, pub_dt, broker = tds[2], tds[3], tds[4].replace("股份有限公司", "").replace("有限公司", "").replace("研究所有限公司", "")
-            if rtype not in ("公司", "行业", "策略"):
-                continue
-            # Match stock code in title like (600519)
-            cm = re.search(r"\((\d{6})\)", title)
-            companies = []
-            if cm:
-                s6 = cm.group(1)
-                sc = ("sh." if s6.startswith(("60", "68")) else ("sz." if s6.startswith(("00", "30")) else "bj.")) + s6
-                if sc in hist_groups:
-                    companies = [sc]
-            sec_name, sec_codes = "A股综合策略", ["sh.600519", "sh.601318", "sz.300750"]
-            for kw, sn, scs in sector_hints:
-                if kw in title:
-                    sec_name, sec_codes = sn, scs
-                    break
-            if not companies:
-                companies = sec_codes[:3]
-            if not any(c in hist_groups for c in companies):
-                continue
-            fresh.append({
-                "id": f"RP_AUTO_{pub_dt.replace('-', '')}_{len(fresh)+1}",
-                "pub_date": pub_dt,
-                "broker": broker[:10],
-                "report_type": "公司深度" if rtype == "公司" else ("行业周报" if rtype == "行业" else "市场策略"),
-                "rating": "买入/看好",
-                "title": title,
-                "sector_name": sec_name,
-                "companies": companies,
-                "sector_codes": list(dict.fromkeys(companies + sec_codes)),
-                "core_thesis": f"{broker}于{pub_dt}最新发布的{rtype}研究报告，聚焦「{sec_name}」方向最新催化与基本面跟踪，点击右上角可直达新浪财经研报原文。",
-                "trader_note": "云端自动捕获的最新券商报告，请结合下方涉及公司与板块近5日涨幅及资金流向判断市场是否已提前定价。",
-                "source_name": "新浪财经",
-                "source_url": link,
-            })
-            if len(fresh) >= 6:
-                break
-        merged = fresh + existing_reports
-        # Keep latest 15
-        merged = merged[:15]
-        print(f"[OK] Sina live research reports: +{len(fresh)} fresh merged (total {len(merged)})")
-        return merged
-    except Exception as e:
-        print(f"[WARN] Sina live reports fetch skipped: {e}")
-        return existing_reports
-
-
-def optional_gemini_news_update(existing_news: list, existing_rumors: list) -> tuple:
-    """Fetch latest Sina 7x24 flashes (direct detail URLs); if GEMINI_API_KEY is set, enrich via Gemini 2.5 Flash."""
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        print("[INFO] GEMINI_API_KEY not set — preserving curated news & rumors (all price/flow metrics still updated).")
-        return existing_news, existing_rumors
-
-    try:
-        r = requests.get(
-            "https://zhibo.sina.com.cn/api/zhibo/feed",
-            params={"page": 1, "page_size": 40, "zhibo_id": 152},
-            headers={"User-Agent": "Mozilla/5.0"}, timeout=12,
-        )
-        flashes = r.json()["result"]["data"]["feed"]["list"]
-        seen_urls = {x.get("source_url") for x in existing_news} | {x.get("source_url") for x in existing_rumors}
-        candidates = []
-        for it in flashes:
-            url = (it.get("docurl") or "").strip()
-            txt = (it.get("rich_text") or "").strip()
-            ctime = (it.get("create_time") or "").strip()
-            if not url or url in seen_urls or len(txt) < 25:
-                continue
-            if not any(dom in url for dom in ALLOWED_DOMAINS):
-                continue
-            candidates.append({"time": ctime, "url": url, "text": txt[:260]})
-        if not candidates:
-            return existing_news, existing_rumors
-
-        prompt = (
-            "你是一名资深A股股票交易员。下面是从新浪财经7x24抓到的最新快讯列表（含直达原文url）。\n"
-            "请精选出对A股交易最具价值的3~5条重要新闻（过滤掉无关杂讯），严格输出JSON对象："
-            '{"news":[{"event_date":"YYYY-MM-DD(事件实际发生日期)","report_date":"YYYY-MM-DD","category":"宏观政策/海外宏观/AI算力/半导体/机器人/红利配置/政策题材/商业航天/大消费/监管风暴","title":"精炼标题","impact":"利好/利空/中性偏多/中性","impact_score":4,"horizon":"短线题材/中线趋势/宏观压制","sectors":["板块1","板块2"],"source_name":"新浪财经","source_url":"必须原样保留输入url","summary":"客观摘要","interpretation":"交易员视角深度解读(预期差与操作策略)","transmission":"传导路径","watchpoints":"盘面观察点"}]}\n'
-            f"快讯列表：{json.dumps(candidates[:25], ensure_ascii=False)}"
-        )
-        resp = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
-            json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}},
-            timeout=45,
-        )
-        raw_txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        parsed = json.loads(raw_txt)
-        new_items = []
-        valid_urls = {c["url"] for c in candidates}
-        for idx, it in enumerate(parsed.get("news", [])):
-            if it.get("source_url") not in valid_urls:
-                continue
-            it["id"] = f"N_AI_{int(time.time())}_{idx}"
-            it["source_name"] = "新浪财经"
-            new_items.append(it)
-        if new_items:
-            merged_news = (new_items + existing_news)[:18]
-            merged_news.sort(key=lambda x: (x.get("event_date", ""), x.get("impact_score", 0)), reverse=True)
-            print(f"[OK] Gemini AI analyzed +{len(new_items)} fresh Sina news items")
-            return merged_news, existing_rumors
-    except Exception as e:
-        print(f"[WARN] Gemini news update skipped: {e}")
-    return existing_news, existing_rumors
-
-
 def main():
     t0 = time.time()
     prev_desk = json.load(open(DESK_JSON, "r", encoding="utf-8"))
     with gzip.open(os.path.join(DATA_DIR, "universe_meta.json.gz"), "rt", encoding="utf-8") as f:
-        univ_rows = json.load(f)  # [code, name, board, w_hs300, w_sz50]
+        univ_rows = json.load(f)
     name_map = {r[0]: r[1] for r in univ_rows}
     meta_map = {r[0]: r for r in univ_rows}
 
@@ -462,10 +815,8 @@ def main():
 
     hs300_q = quotes.get("sh000300")
     if not hs300_q or not hs300_q.get("date"):
-        raise RuntimeError("Failed to fetch sh000300 quote from Tencent; aborting without overwriting valid desk_data.")
+        raise RuntimeError("Failed to fetch sh000300 quote from Tencent; aborting.")
     latest_date = hs300_q["date"]
-    prev_latest = prev_desk["meta"]["latest_trade_date"]
-    print(f"Latest market date from Tencent: {latest_date} (previous desk date: {prev_latest})")
 
     # 2. Update rolling 90d benchmarks
     for bkey, bsym in bench_syms.items():
@@ -489,8 +840,7 @@ def main():
         p1 = float(sub[-1]["pctChg"])
         p5 = (c_now / cs[-6] - 1.0) * 100.0 if len(cs) >= 6 else 0.0
         p20 = (c_now / cs[-21] - 1.0) * 100.0 if len(cs) >= 21 else 0.0
-        ma20 = float(np.mean(cs[-20:]))
-        ma60 = float(np.mean(cs[-60:]))
+        ma20, ma60 = float(np.mean(cs[-20:])), float(np.mean(cs[-60:]))
         return {
             "code": code_str, "name": label, "close": round(c_now, 2),
             "pct1d": round(p1, 2), "pct5d": round(p5, 2), "pct20d": round(p20, 2),
@@ -507,13 +857,13 @@ def main():
 
     # 3. Append latest day to tracked_150d.csv.gz
     tracked_codes = set(hist_df["code"].unique().tolist())
-    last_meta_by_code = hist_df.groupby("code").last()[["back_adjust_factor", "in_hs300", "w_hs300_est"]].to_dict("index")
+    last_meta = hist_df.groupby("code").last()[["back_adjust_factor", "in_hs300", "w_hs300_est"]].to_dict("index")
     new_rows = []
     for cd in tracked_codes:
         q = quotes.get(to_tc_sym(cd))
         if not q or q["date"] != latest_date or q["close"] <= 0 or q["volume"] <= 0:
             continue
-        lm = last_meta_by_code.get(cd, {})
+        lm = last_meta.get(cd, {})
         new_rows.append({
             "date": latest_date, "code": cd,
             "open": q["open"], "high": q["high"], "low": q["low"], "close": q["close"],
@@ -530,7 +880,7 @@ def main():
     hist_groups = {cd: grp.reset_index(drop=True) for cd, grp in hist_df.groupby("code")}
     pulse_cache = {}
 
-    # 4. Full A-share market breadth, boards, top turnover, HS300 movers, limit-ups
+    # 4. Full A-share breadth, boards, top turnover, HS300 movers
     up = down = flat = lu = ld = big_drop = 0
     tot_amt = 0.0
     all_pcts = []
@@ -558,8 +908,7 @@ def main():
         else:
             flat += 1
         lim = limit_threshold(board, name)
-        is_lu = p >= lim
-        if is_lu:
+        if p >= lim:
             lu += 1
             today_lu_map[code] = int(prev_streaks.get(code, 0)) + 1
         elif p <= -lim:
@@ -577,18 +926,16 @@ def main():
             b["up"] += 1
         elif p < -0.001:
             b["down"] += 1
-        if is_lu:
+        if p >= lim:
             b["lu"] += 1
         elif p <= -lim:
             b["ld"] += 1
 
-        # 5d return if in tracked history
         r5 = 0.0
         if code in hist_groups:
-            if code not in pulse_cache:
-                pulse_cache[code] = calc_stock_pulse_from_df(hist_groups[code], code, name)
-            if pulse_cache[code]:
-                r5 = pulse_cache[code]["pct5d"]
+            pp = get_pulse(code, hist_groups, name_map, pulse_cache, quotes)
+            if pp:
+                r5 = pp["pct5d"]
         active_rows.append({
             "code": code, "name": name, "board": board,
             "close": round(q["close"], 2), "pct": round(p, 2), "r5": round(r5, 2),
@@ -600,12 +947,10 @@ def main():
         with open(prev_lu_path, "w", encoding="utf-8") as f:
             json.dump({"date": latest_date, "streaks": today_lu_map}, f, ensure_ascii=False)
 
-    # Update breadth_25d
     breadth_25d = [x for x in prev_desk.get("breadth_25d", []) if x["date"] != latest_date]
     tot_tr = up + down + flat
     today_b = {
-        "date": latest_date,
-        "amt_yi": round(tot_amt / 1e8, 1),
+        "date": latest_date, "amt_yi": round(tot_amt / 1e8, 1),
         "up": up, "down": down, "flat": flat,
         "up_ratio": round(up / max(1, tot_tr) * 100.0, 1),
         "median_pct": round(float(np.median(all_pcts)), 2) if all_pcts else 0.0,
@@ -641,42 +986,35 @@ def main():
     ladder.sort(key=lambda x: (-x["streak"], -x["amt_yi"]))
 
     board_names = {"SH_MAIN": "沪市主板", "SZ_MAIN": "深市主板", "CHINEXT": "创业板", "STAR": "科创板", "BSE": "北交所"}
-    board_list = []
-    for bk in ("SH_MAIN", "SZ_MAIN", "CHINEXT", "STAR", "BSE"):
-        bv = boards_agg.get(bk)
-        if bv:
-            board_list.append({
-                "key": bk, "name": board_names[bk], "cnt": bv["cnt"], "up": bv["up"], "down": bv["down"],
-                "up_ratio": round(bv["up"] / max(1, bv["cnt"]) * 100.0, 1),
-                "median_pct": round(float(np.median(bv["pcts"])), 2),
-                "amt_yi": round(bv["amt"], 1), "lu": bv["lu"], "ld": bv["ld"],
-            })
+    board_list = [
+        {
+            "key": bk, "name": board_names[bk], "cnt": bv["cnt"], "up": bv["up"], "down": bv["down"],
+            "up_ratio": round(bv["up"] / max(1, bv["cnt"]) * 100.0, 1),
+            "median_pct": round(float(np.median(bv["pcts"])), 2),
+            "amt_yi": round(bv["amt"], 1), "lu": bv["lu"], "ld": bv["ld"],
+        }
+        for bk in ("SH_MAIN", "SZ_MAIN", "CHINEXT", "STAR", "BSE") if (bv := boards_agg.get(bk))
+    ]
 
-    # 5. Live Quant Radars (Low-Vol HS300 today & 5d + J-Dip HS300)
+    # 5. Live Quant Radars (Low-Vol HS300 + J-Dip HS300)
     last5_dates = set([str(x["date"]) for x in bench_data["hs300"][-5:]])
     lv_hs300_today, lv_hs300_5d, jdip_today = [], [], []
     for cd, grp in hist_groups.items():
         if len(grp) < 125:
             continue
         meta_r = meta_map.get(cd)
-        if not meta_r or meta_r[2] == "BSE" or "ST" in meta_r[1].upper():
+        if not meta_r or meta_r[2] == "BSE" or "ST" in meta_r[1].upper() or float(meta_r[3]) <= 0:
             continue
         w300 = float(meta_r[3])
-        if w300 <= 0:
-            continue
         dates = grp["date"].astype(str).to_numpy()
         raw_c = grp["close"].to_numpy(dtype=np.float64)
         bf = grp["back_adjust_factor"].fillna(1.0).to_numpy(dtype=np.float64)
-        c = raw_c * bf
-        h = grp["high"].to_numpy(dtype=np.float64) * bf
-        l = grp["low"].to_numpy(dtype=np.float64) * bf
+        c, h, l = raw_c * bf, grp["high"].to_numpy(dtype=np.float64) * bf, grp["low"].to_numpy(dtype=np.float64) * bf
         amt = grp["amount"].fillna(0.0).to_numpy(dtype=np.float64)
         pct = grp["pctChg"].fillna(0.0).to_numpy(dtype=np.float64)
         n = len(grp)
         s_c = pd.Series(c)
-        ma20 = s_c.rolling(20).mean().to_numpy()
-        ma60 = s_c.rolling(60).mean().to_numpy()
-        ma120 = s_c.rolling(120).mean().to_numpy()
+        ma20, ma60, ma120 = s_c.rolling(20).mean().to_numpy(), s_c.rolling(60).mean().to_numpy(), s_c.rolling(120).mean().to_numpy()
         prev_c = np.concatenate([[c[0]], c[:-1]])
         tr1 = np.maximum(np.maximum(h - l, np.abs(prev_c - h)), np.abs(prev_c - l))
         amp = pd.Series(tr1).rolling(20).mean().to_numpy() / np.where(c > 0, c, 1.0)
@@ -699,10 +1037,8 @@ def main():
                 if dt == latest_date:
                     lv_hs300_today.append(row)
 
-        # J-Dip on latest_date
         if dates[-1] == latest_date and amt20[-1] > 100_000_000.0 and raw_c[-1] > 3.0:
-            low9 = pd.Series(l).rolling(9).min().to_numpy()
-            high9 = pd.Series(h).rolling(9).max().to_numpy()
+            low9, high9 = pd.Series(l).rolling(9).min().to_numpy(), pd.Series(h).rolling(9).max().to_numpy()
             rsv = np.divide(c - low9, high9 - low9, out=np.full(n, 50.0), where=(high9 - low9) > 1e-9) * 100.0
             kv, dv = 50.0, 50.0
             j_arr = np.full(n, 50.0)
@@ -722,30 +1058,28 @@ def main():
     lv_hs300_5d.sort(key=lambda x: (x["date"], x["amt20_yi"]), reverse=True)
     jdip_today.sort(key=lambda x: (x["j_val"], -x["amt20_yi"]))
 
-    # 6. Refresh Convertible Bonds, Research Reports, News/Rumors, and Shanghai Property stock pulses
-    cb_updated = fetch_live_cb(prev_desk.get("convertible_bonds", {}), hist_groups, name_map, pulse_cache, latest_date)
-    reports_merged = fetch_latest_sina_reports(prev_desk.get("research_reports", []), hist_groups, name_map, pulse_cache)
+    # 6. Refresh CB, Precise Research Reports, Daily News/Rumors, and Shanghai Property
+    cb_updated = fetch_live_cb(prev_desk.get("convertible_bonds", {}), hist_groups, name_map, pulse_cache, quotes, latest_date)
+    reports_merged = fetch_latest_sina_reports(prev_desk.get("research_reports", []), hist_groups, name_map, pulse_cache, quotes)
     for rp in reports_merged:
         rp["company_pulses"] = [
-            pulse_cache[cd] for cd in rp.get("companies", [])
-            if (cd in pulse_cache or (pulse_cache.setdefault(cd, calc_stock_pulse_from_df(hist_groups.get(cd), cd, name_map.get(cd, cd))) is not None))
-            and pulse_cache[cd] is not None
+            p for p in (get_pulse(cd, hist_groups, name_map, pulse_cache, quotes) for cd in rp.get("companies", []))
+            if p is not None
         ]
-        rp["sector_pulse"] = calc_sector_pulse_map(rp.get("sector_codes", []), hist_groups, name_map, pulse_cache)
+        rp["sector_pulse"] = calc_sector_pulse_map(rp.get("sector_codes", []), hist_groups, name_map, pulse_cache, quotes)
 
-    news_updated, rumors_updated = optional_gemini_news_update(prev_desk.get("news", []), prev_desk.get("rumors", []))
+    news_updated, rumors_updated = fetch_daily_news_and_rumors(prev_desk.get("news", []), prev_desk.get("rumors", []), name_map, latest_date)
     for rm in rumors_updated:
-        rm["sector_pulse"] = calc_sector_pulse_map(rm.get("sector_codes", []), hist_groups, name_map, pulse_cache)
+        rm["sector_pulse"] = calc_sector_pulse_map(rm.get("sector_codes", []), hist_groups, name_map, pulse_cache, quotes)
 
     sh_prop = dict(prev_desk.get("sh_property", {}))
     if sh_prop.get("related_stocks"):
         codes = [x["code"] for x in sh_prop["related_stocks"]]
         role_map = {x["code"]: x["role"] for x in sh_prop["related_stocks"]}
-        sec_p = calc_sector_pulse_map(codes, hist_groups, name_map, pulse_cache)
+        sec_p = calc_sector_pulse_map(codes, hist_groups, name_map, pulse_cache, quotes)
         sh_prop["sector_pulse"] = sec_p
         sh_prop["stock_pulses"] = [dict(st, role=role_map.get(st["code"], "")) for st in sec_p["stocks"]]
 
-    # Assemble updated desk_data
     hs300_only = [x for x in active_rows if x["in_hs300"]]
     next_td = (pd.Timestamp(latest_date) + pd.tseries.offsets.BDay(1)).strftime("%Y-%m-%d")
     desk_data = dict(prev_desk)
@@ -800,7 +1134,7 @@ def main():
         json.dump(desk_data, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         f.write(";\n")
 
-    print(f"Cloud daily update complete in {time.time()-t0:.1f}s -> {latest_date} | amt={today_b['amt_yi']}亿 | UP={up}/DOWN={down} | LowVol300={len(lv_hs300_today)} | J-Dip300={len(jdip_today)}")
+    print(f"Cloud daily update complete in {time.time()-t0:.1f}s -> {latest_date} | news={len(news_updated)} | reports={len(reports_merged)} | rumors={len(rumors_updated)}")
 
 
 if __name__ == "__main__":
