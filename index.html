@@ -44,6 +44,7 @@
   <!-- ==================== 视图1：全景晨报 ==================== -->
   <section class="view active" id="view-overview">
     <div id="ovRegime"></div>
+    <div id="ovQuantBanner"></div>
 
     <div class="grid-12">
       <!-- 左栏 7列 -->
@@ -475,6 +476,98 @@
 
   <!-- ==================== 视图5：盘面宽度与资金 ==================== -->
   <section class="view" id="view-breadth">
+    <div id="qtBanner"></div>
+
+    <div class="grid-12">
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📈 40日麦克连震荡指标 (McClellan) &amp; 腾落线 (ADL)</h2>
+              <p class="card-sub">柱状为 McClellan Oscillator（0轴上方宽度扩张、下方收缩）；折线为累计腾落线 ADL（右轴）。</p>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--up)"></i>MCO &gt; 0（扩张）</span>
+            <span><i class="dot" style="background:var(--down)"></i>MCO &lt; 0（收缩）</span>
+            <span><i class="dot" style="background:#38bdf8"></i>ADL 累计腾落线</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="cQtMco" height="225"></canvas>
+            <div class="tt" id="ttQtMco"></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">🧭 30日沪深300成分股站上 MA20 / MA60 占比</h2>
+              <p class="card-sub">衡量核心资产真实趋势宽度，20%以下常见超卖拐点，80%以上需警惕短线过热。</p>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:#38bdf8"></i>站上 MA20 占比 (%)</span>
+            <span><i class="dot" style="background:#a78bfa"></i>站上 MA60 占比 (%)</span>
+            <span><i class="dot" style="background:rgba(148,163,184,0.5)"></i>20% 超卖 / 80% 过热</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="cQtMaBr" height="225"></canvas>
+            <div class="tt" id="ttQtMaBr"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🧮 13项量化择时因子明细打分卡</h2>
+          <p class="card-sub">每项因子按固定规则评分（-2 至 +2 分，合计满分 ±26 分），折算为 0–100 综合择时得分并叠加过热/超卖保护。</p>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table id="tblQtFactors">
+          <thead>
+            <tr>
+              <th>维度</th>
+              <th>指标名称</th>
+              <th>当前数值</th>
+              <th>状态解读</th>
+              <th>量化打分</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📐 三大宽基指数核心技术指标矩阵</h2>
+          <p class="card-sub">涵盖均线乖离、动量超买超卖、趋势强弱、布林位置与波动率风险度。</p>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table id="tblQtIndices">
+          <thead>
+            <tr>
+              <th>指数</th>
+              <th>收盘</th>
+              <th>MA20 / BIAS20</th>
+              <th>RSI(14)</th>
+              <th>MACD(状态/柱)</th>
+              <th>KDJ(K/D/J)</th>
+              <th>布林%B / 带宽</th>
+              <th>ATR% / 20日年化波动</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-head"><div><h2 class="card-title">📊 宽基指数与情绪温度计全景</h2></div></div>
       <div class="idx-grid" id="brIndices"></div>

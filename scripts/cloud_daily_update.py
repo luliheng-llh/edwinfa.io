@@ -17,6 +17,7 @@ import html as html_lib
 import json
 import os
 import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -25,6 +26,9 @@ import pandas as pd
 import requests
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+import quant_signals as qs
 SITE_DIR = os.path.dirname(SCRIPT_DIR)
 DATA_DIR = os.path.join(SITE_DIR, "data")
 DESK_JSON = os.path.join(SITE_DIR, "desk_data.json")
@@ -992,6 +996,21 @@ def main():
     breadth_25d.sort(key=lambda x: x["date"])
     breadth_25d = breadth_25d[-25:]
 
+    breadth_60d_path = os.path.join(DATA_DIR, "breadth_60d.json")
+    if os.path.exists(breadth_60d_path):
+        bh_raw = json.load(open(breadth_60d_path, "r", encoding="utf-8"))
+    else:
+        bh_raw = [
+            {"date": x["date"], "up": x["up"], "down": x["down"], "flat": x["flat"], "amt_yi": x["amt_yi"]}
+            for x in breadth_25d
+        ]
+    bh_list = [x for x in bh_raw if x["date"] != latest_date]
+    bh_list.append({"date": latest_date, "up": up, "down": down, "flat": flat, "amt_yi": today_b["amt_yi"]})
+    bh_list.sort(key=lambda x: x["date"])
+    bh_list = bh_list[-65:]
+    with open(breadth_60d_path, "w", encoding="utf-8") as f:
+        json.dump(bh_list, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
     prev_b = breadth_25d[-2] if len(breadth_25d) >= 2 else today_b
     amt20_avg = float(np.mean([x["amt_yi"] for x in breadth_25d[-20:]]))
     amt_delta = round(today_b["amt_yi"] - prev_b["amt_yi"], 1)
@@ -1158,6 +1177,16 @@ def main():
     desk_data["research_reports"] = reports_merged
     desk_data["convertible_bonds"] = cb_updated
     desk_data["sh_property"] = sh_prop
+    desk_data["quant_timing"] = qs.compute_quant_panel(
+        bench_data=bench_data,
+        breadth_hist=bh_list,
+        hist_groups=hist_groups,
+        meta_map=meta_map,
+        thermo=desk_data["thermometer"],
+        style_spread=desk_data["style_spread"],
+        lowvol_today=lv_hs300_today,
+        latest_date=latest_date,
+    )
 
     with open(DESK_JSON, "w", encoding="utf-8") as f:
         json.dump(desk_data, f, ensure_ascii=False, indent=2, allow_nan=False)

@@ -1278,11 +1278,297 @@
     }
   }
 
+  // ==================== QUANT TIMING INDICATORS & BUY/SELL SIGNAL ====================
+  function renderQuantTiming() {
+    const qt = D.quant_timing;
+    if (!qt) return;
+    const lvlCls = "qt-" + (qt.level || "hold_bull");
+    const br = qt.breadth || {};
+    const mb = qt.ma_breadth || {};
+    const hs = (qt.indices || [])[0] || {};
+    const scoreCls = qt.score >= 65 ? "c-up" : (qt.score < 40 ? "c-down" : (qt.level === "hot" ? "c-neu" : "c-acc"));
+
+    const ovEl = document.getElementById("ovQuantBanner");
+    if (ovEl) {
+      ovEl.innerHTML = `
+        <div class="qt-ov-strip ${lvlCls}">
+          <div class="qt-ov-left">
+            <span style="font-size:12px;color:var(--muted);">量化择时信号（${qt.date}）</span>
+            <span class="qt-badge" style="font-size:13.5px;padding:3px 10px;">${qt.action}</span>
+            <span class="qt-ov-meta">得分 <b class="${scoreCls}">${qt.score}/100</b>（${qt.total >= 0 ? "+" : ""}${qt.total}/${qt.max_abs}） · 建议仓位 <b>${qt.position}</b></span>
+          </div>
+          <button class="btn-ghost" id="btnGoBreadth">盘面量化指标详情 →</button>
+        </div>
+      `;
+      const goBtn = document.getElementById("btnGoBreadth");
+      if (goBtn) goBtn.onclick = () => switchView("breadth");
+    }
+
+    const bnEl = document.getElementById("qtBanner");
+    if (bnEl) {
+      bnEl.innerHTML = `
+        <div class="qt-banner ${lvlCls}">
+          <div class="qt-top">
+            <div class="qt-title-grp">
+              <div style="font-size:12px;color:var(--muted);">🤖 量化择时信号与今日买卖建议 · 信号基准日：${qt.date}</div>
+              <div class="qt-badge">${qt.action}</div>
+            </div>
+            <div class="qt-metrics-right">
+              <div class="qt-score-box">
+                <div class="qs-k">综合得分</div>
+                <div class="qs-v ${scoreCls}">${qt.score}<span style="font-size:12px;color:var(--muted);">/100</span></div>
+              </div>
+              <div class="qt-score-box">
+                <div class="qs-k">因子净分</div>
+                <div class="qs-v">${qt.total >= 0 ? "+" : ""}${qt.total}<span style="font-size:12px;color:var(--muted);"> / ±${qt.max_abs}</span></div>
+              </div>
+              <div class="qt-score-box">
+                <div class="qs-k">建议目标仓位</div>
+                <div class="qs-v c-acc" style="font-size:17px;">${qt.position}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="qt-kpis">
+            <div class="qt-kpi"><div class="k">10日涨跌比 ADR10</div><div class="v ${br.adr10 >= 1.05 ? 'c-up' : (br.adr10 < 0.95 ? 'c-down' : '')}">${Number(br.adr10 || 0).toFixed(2)}</div><div class="s">当日 ADR1：${Number(br.adr1 || 0).toFixed(2)}</div></div>
+            <div class="qt-kpi"><div class="k">麦克连 MCO</div><div class="v ${br.mco > 0 ? 'c-up' : (br.mco < 0 ? 'c-down' : '')}">${br.mco >= 0 ? '+' : ''}${Number(br.mco || 0).toFixed(1)}</div><div class="s">前值 ${br.mco_prev >= 0 ? '+' : ''}${Number(br.mco_prev || 0).toFixed(1)} · 5日ADL ${br.adl_5d_chg >= 0 ? '+' : ''}${br.adl_5d_chg || 0}</div></div>
+            <div class="qt-kpi"><div class="k">沪深300 &gt; MA20 / MA60</div><div class="v ${mb.pct_ma20 >= 50 ? 'c-up' : 'c-down'}">${Number(mb.pct_ma20 || 0).toFixed(1)}% / ${Number(mb.pct_ma60 || 0).toFixed(1)}%</div><div class="s">20日新高 ${mb.new_high20 || 0} / 新低 ${mb.new_low20 || 0}</div></div>
+            <div class="qt-kpi"><div class="k">全A成交量比</div><div class="v c-acc">${Number(br.amt_ratio || 0).toFixed(2)}x</div><div class="s">相对20日均额</div></div>
+            <div class="qt-kpi"><div class="k">沪深300 RSI(14)</div><div class="v ${hs.rsi14 > 75 ? 'c-neu' : (hs.rsi14 < 30 ? 'c-up' : '')}">${Number(hs.rsi14 || 0).toFixed(1)}</div><div class="s">MACD：${hs.macd_state || '-'} · BIAS20：${hs.bias20 >= 0 ? '+' : ''}${Number(hs.bias20 || 0).toFixed(2)}%</div></div>
+          </div>
+
+          <div class="qt-summary">${qt.summary}</div>
+          <ul class="qt-plan-list">
+            ${(qt.plan || []).map(p => `<li>${p}</li>`).join("")}
+          </ul>
+          <div class="qt-disclaimer">⚠️ ${qt.disclaimer || "本信号由公开行情数据按固定规则自动计算，仅供量化研究与复盘参考，不构成任何投资建议。"}</div>
+        </div>
+      `;
+    }
+
+    const fBody = document.querySelector("#tblQtFactors tbody");
+    if (fBody) {
+      fBody.innerHTML = (qt.factors || []).map(f => {
+        const s = Number(f.score || 0);
+        const scCls = s >= 2 ? "sc-p2" : (s === 1 ? "sc-p1" : (s === 0 ? "sc-0" : (s === -1 ? "sc-m1" : "sc-m2")));
+        const sTxt = (s > 0 ? "+" : "") + s;
+        return `
+          <tr>
+            <td><span class="tag tag-cat">${f.group}</span></td>
+            <td style="text-align:left;font-weight:600;">${f.name}</td>
+            <td style="text-align:left;color:var(--text2);font-family:ui-monospace,Consolas,monospace;font-size:12px;">${f.value}</td>
+            <td style="text-align:left;color:var(--text2);">${f.reading}</td>
+            <td><span class="sc-pill ${scCls}">${sTxt}</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    const iBody = document.querySelector("#tblQtIndices tbody");
+    if (iBody) {
+      iBody.innerHTML = (qt.indices || []).map(ix => {
+        const mCls = ix.macd_h >= 0 ? "c-up" : "c-down";
+        const jNote = ix.j > 100 ? " c-neu" : (ix.j < 0 ? " c-up" : "");
+        return `
+          <tr>
+            <td style="text-align:left;"><b>${ix.name}</b> <span class="c-muted" style="font-size:11px;">${ix.code}</span></td>
+            <td><b>${Number(ix.close).toFixed(2)}</b></td>
+            <td>${Number(ix.ma20).toFixed(2)} <span style="margin-left:4px;">${fmtPct(ix.bias20, 2)}</span></td>
+            <td class="${ix.rsi14 > 75 ? 'c-neu' : (ix.rsi14 < 30 ? 'c-up' : '')}"><b>${Number(ix.rsi14).toFixed(1)}</b></td>
+            <td><span class="${mCls}"><b>${ix.macd_state}</b></span> <span class="c-muted">(${ix.macd_h >= 0 ? '+' : ''}${Number(ix.macd_h).toFixed(2)})</span></td>
+            <td>${Number(ix.k).toFixed(1)} / ${Number(ix.d).toFixed(1)} / <span class="${jNote}"><b>${Number(ix.j).toFixed(1)}</b></span></td>
+            <td>${Number(ix.boll_pb).toFixed(1)}% <span class="c-muted">/ ${Number(ix.boll_bw).toFixed(2)}%</span></td>
+            <td>${Number(ix.atr_pct).toFixed(2)}% <span class="c-muted">/ ${Number(ix.vol20).toFixed(1)}%</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+  }
+
+  function drawQuantCharts() {
+    const qt = D.quant_timing;
+    if (!qt) return;
+
+    // 1. 40d McClellan Oscillator (bars) + ADL (line)
+    const cM = document.getElementById("cQtMco");
+    const ttM = document.getElementById("ttQtMco");
+    const ms = qt.breadth && qt.breadth.series;
+    if (cM && ms && ms.dates && ms.dates.length >= 2) {
+      const pM = prepCanvas(cM);
+      if (pM) {
+        const { ctx, w, h } = pM;
+        const n = ms.dates.length;
+        const padL = 44, padR = 48, padT = 18, padB = 26;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const maxAbsM = Math.max(40, ...ms.mco.map(v => Math.abs(v))) * 1.15;
+        const adlMin = Math.min(...ms.adl), adlMax = Math.max(...ms.adl);
+        const adlPad = Math.max(200, (adlMax - adlMin) * 0.12);
+        const loA = adlMin - adlPad, hiA = adlMax + adlPad;
+        const slot = pw / n;
+        const bw = Math.max(3, slot * 0.58);
+        const xOf = i => padL + (i + 0.5) * slot;
+        const yM = v => padT + ((maxAbsM - v) / (2 * maxAbsM)) * ph;
+        const yA = v => padT + ((hiA - v) / (hiA - loA)) * ph;
+        const upCol = cssVar("--up"), dnCol = cssVar("--down");
+
+        function renderMco(hi) {
+          ctx.clearRect(0, 0, w, h);
+          const y0 = yM(0);
+          ctx.strokeStyle = "rgba(148,163,184,0.22)"; ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(w - padR, y0); ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "right";
+          ctx.fillText(`+${Math.round(maxAbsM)}`, padL - 5, padT + 8);
+          ctx.fillText("0", padL - 5, y0 + 4);
+          ctx.fillText(`-${Math.round(maxAbsM)}`, padL - 5, h - padB);
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#7dd3fc";
+          ctx.fillText(`${Math.round(hiA)}`, w - padR + 5, padT + 8);
+          ctx.fillText(`${Math.round(loA)}`, w - padR + 5, h - padB);
+
+          // MCO bars
+          for (let i = 0; i < n; i++) {
+            const v = ms.mco[i];
+            const x = xOf(i) - bw / 2;
+            const yv = yM(v);
+            ctx.fillStyle = v >= 0 ? upCol : dnCol;
+            ctx.globalAlpha = hi === i ? 0.98 : 0.62;
+            ctx.fillRect(x, Math.min(yv, y0), bw, Math.max(1.5, Math.abs(yv - y0)));
+          }
+          ctx.globalAlpha = 1;
+
+          // ADL line
+          ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i < n; i++) {
+            if (i === 0) ctx.moveTo(xOf(i), yA(ms.adl[i]));
+            else ctx.lineTo(xOf(i), yA(ms.adl[i]));
+          }
+          ctx.stroke();
+
+          // X labels
+          ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "center";
+          const step = Math.max(1, Math.floor(n / 5));
+          for (let i = 0; i < n; i += step) ctx.fillText(ms.dates[i].slice(5), xOf(i), h - 8);
+          ctx.fillText(ms.dates[n - 1].slice(5), xOf(n - 1), h - 8);
+
+          if (hi !== null) {
+            const hx = xOf(hi);
+            ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, h - padB); ctx.stroke();
+            ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(hx, yA(ms.adl[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        renderMco(null);
+        if (ttM) {
+          cM.onmousemove = e => {
+            const rect = cM.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const idx = Math.max(0, Math.min(n - 1, Math.floor(((mx - padL) / (rect.width - padL - padR)) * n)));
+            renderMco(idx);
+            const mv = ms.mco[idx];
+            ttM.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${ms.dates[idx]}</div>
+              <div>McClellan：<b>${mv >= 0 ? "+" : ""}${mv.toFixed(1)}</b></div>
+              <div>ADL 累计：<b>${ms.adl[idx]}</b></div>
+              <div>全A成交额：<b>${ms.amt[idx]}亿</b></div>`;
+            ttM.style.display = "block";
+            ttM.style.left = Math.max(6, mx + 14 + ttM.offsetWidth > rect.width ? mx - ttM.offsetWidth - 12 : mx + 12) + "px";
+            ttM.style.top = "10px";
+          };
+          cM.onmouseleave = () => { ttM.style.display = "none"; renderMco(null); };
+        }
+      }
+    }
+
+    // 2. 30d CSI300 % above MA20 / MA60
+    const cB = document.getElementById("cQtMaBr");
+    const ttB = document.getElementById("ttQtMaBr");
+    const bs = qt.ma_breadth && qt.ma_breadth.series;
+    if (cB && bs && bs.dates && bs.dates.length >= 2) {
+      const pB = prepCanvas(cB);
+      if (pB) {
+        const { ctx, w, h } = pB;
+        const n = bs.dates.length;
+        const padL = 38, padR = 14, padT = 16, padB = 26;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const xOf = i => padL + (i / (n - 1)) * pw;
+        const yOf = v => padT + ((100 - v) / 100) * ph;
+
+        function renderMaBr(hi) {
+          ctx.clearRect(0, 0, w, h);
+          [20, 50, 80].forEach(lv => {
+            const yl = yOf(lv);
+            ctx.strokeStyle = lv === 50 ? "rgba(148,163,184,0.22)" : "rgba(245,158,11,0.32)";
+            ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+            ctx.beginPath(); ctx.moveTo(padL, yl); ctx.lineTo(w - padR, yl); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "right";
+            ctx.fillText(lv + "%", padL - 5, yl + 4);
+          });
+          ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "right";
+          ctx.fillText("100%", padL - 5, padT + 6);
+          ctx.fillText("0%", padL - 5, h - padB);
+
+          // % > MA60
+          ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i < n; i++) {
+            if (i === 0) ctx.moveTo(xOf(i), yOf(bs.pct_ma60[i]));
+            else ctx.lineTo(xOf(i), yOf(bs.pct_ma60[i]));
+          }
+          ctx.stroke();
+
+          // % > MA20
+          ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let i = 0; i < n; i++) {
+            if (i === 0) ctx.moveTo(xOf(i), yOf(bs.pct_ma20[i]));
+            else ctx.lineTo(xOf(i), yOf(bs.pct_ma20[i]));
+          }
+          ctx.stroke();
+
+          // X labels
+          ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "center";
+          const step = Math.max(1, Math.floor(n / 5));
+          for (let i = 0; i < n; i += step) ctx.fillText(bs.dates[i].slice(5), xOf(i), h - 8);
+          ctx.fillText(bs.dates[n - 1].slice(5), xOf(n - 1), h - 8);
+
+          if (hi !== null) {
+            const hx = xOf(hi);
+            ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, h - padB); ctx.stroke();
+            ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(hx, yOf(bs.pct_ma20[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#a78bfa"; ctx.beginPath(); ctx.arc(hx, yOf(bs.pct_ma60[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        renderMaBr(null);
+        if (ttB) {
+          cB.onmousemove = e => {
+            const rect = cB.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const idx = Math.max(0, Math.min(n - 1, Math.round(((mx - padL) / (rect.width - padL - padR)) * (n - 1))));
+            renderMaBr(idx);
+            ttB.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${bs.dates[idx]}</div>
+              <div>站上 MA20 占比：<b>${bs.pct_ma20[idx].toFixed(1)}%</b></div>
+              <div>站上 MA60 占比：<b>${bs.pct_ma60[idx].toFixed(1)}%</b></div>`;
+            ttB.style.display = "block";
+            ttB.style.left = Math.max(6, mx + 14 + ttB.offsetWidth > rect.width ? mx - ttB.offsetWidth - 12 : mx + 12) + "px";
+            ttB.style.top = "10px";
+          };
+          cB.onmouseleave = () => { ttB.style.display = "none"; renderMaBr(null); };
+        }
+      }
+    }
+  }
+
   function renderAllVisibleCharts() {
     drawIndexCompare("cOvIdx", "ttOvIdx");
     drawIndexCompare("cBrIdx", "ttBrIdx");
     drawBreadthChart("cOvBreadth", "ttOvBreadth");
     drawBreadthChart("cBrBreadth", "ttBrBreadth");
+    drawQuantCharts();
     drawCbCharts();
     drawShPropCharts();
   }
@@ -1304,6 +1590,7 @@
     usColors = !usColors;
     localStorage.setItem(LS_COLOR_MODE, usColors ? "1" : "0");
     applyColorMode();
+    renderQuantTiming();
     renderRumors();
     renderReports();
     renderCB();
@@ -1427,6 +1714,7 @@
 
   // Init all views
   renderIndicesAndThermo();
+  renderQuantTiming();
   populateNewsCategories();
   renderNewsViews();
   renderRumors();
