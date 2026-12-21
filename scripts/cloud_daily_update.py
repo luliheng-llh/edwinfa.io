@@ -90,14 +90,32 @@ def to_std_code(s6: str) -> str:
     return "bj." + s6
 
 
-def limit_threshold(board: str, name: str) -> float:
+def limit_ratio(board: str, name: str) -> float:
     if "ST" in name.upper():
-        return 4.8
+        return 0.05
     if board == "BSE":
-        return 29.5
+        return 0.30
     if board in ("STAR", "CHINEXT"):
-        return 19.6
-    return 9.7
+        return 0.20
+    return 0.10
+
+
+def is_exact_limit_up(close: float, prev: float, pct: float, board: str, name: str) -> bool:
+    if prev <= 0 or close <= 0:
+        return False
+    r = limit_ratio(board, name)
+    if pct > r * 100.0 + 3.0:  # exclude no-limit IPO debut
+        return False
+    return close >= round(prev * (1.0 + r) + 1e-9, 2) - 1e-4
+
+
+def is_exact_limit_down(close: float, prev: float, pct: float, board: str, name: str) -> bool:
+    if prev <= 0 or close <= 0:
+        return False
+    r = limit_ratio(board, name)
+    if pct < -(r * 100.0 + 3.0):
+        return False
+    return close <= round(prev * (1.0 - r) + 1e-9, 2) + 1e-4
 
 
 def fetch_tencent_batch(tc_syms: list) -> dict:
@@ -889,8 +907,17 @@ def main():
     today_lu_map = {}
 
     prev_lu_path = os.path.join(DATA_DIR, "prev_lu.json")
-    prev_lu_state = json.load(open(prev_lu_path, "r", encoding="utf-8")) if os.path.exists(prev_lu_path) else {"date": "", "streaks": {}}
-    prev_streaks = prev_lu_state.get("streaks", {}) if prev_lu_state.get("date") != latest_date else {}
+    prev_lu_state = json.load(open(prev_lu_path, "r", encoding="utf-8")) if os.path.exists(prev_lu_path) else {}
+    # Dual-date schema: preserves yesterday's streaks even when workflow runs twice on the same day (15:45 & 21:00)
+    if prev_lu_state.get("curr_date") == latest_date:
+        yday_date = prev_lu_state.get("prev_date", "")
+        prev_streaks = prev_lu_state.get("prev_streaks", {})
+    elif prev_lu_state.get("curr_date") and prev_lu_state.get("curr_date") < latest_date:
+        yday_date = prev_lu_state.get("curr_date", "")
+        prev_streaks = prev_lu_state.get("curr_streaks", {})
+    else:
+        yday_date = prev_lu_state.get("date", "")
+        prev_streaks = prev_lu_state.get("streaks", {}) if yday_date and yday_date < latest_date else {}
     yday_lu_today_pcts = []
 
     for code, name, board, w_hs300, w_sz50 in univ_rows:
@@ -907,11 +934,12 @@ def main():
             down += 1
         else:
             flat += 1
-        lim = limit_threshold(board, name)
-        if p >= lim:
+        is_lu_bar = is_exact_limit_up(q["close"], q["prev"], p, board, name)
+        is_ld_bar = is_exact_limit_down(q["close"], q["prev"], p, board, name)
+        if is_lu_bar:
             lu += 1
             today_lu_map[code] = int(prev_streaks.get(code, 0)) + 1
-        elif p <= -lim:
+        elif is_ld_bar:
             ld += 1
         if p <= -7.0:
             big_drop += 1
@@ -926,9 +954,9 @@ def main():
             b["up"] += 1
         elif p < -0.001:
             b["down"] += 1
-        if p >= lim:
+        if is_lu_bar:
             b["lu"] += 1
-        elif p <= -lim:
+        elif is_ld_bar:
             b["ld"] += 1
 
         r5 = 0.0
@@ -943,9 +971,13 @@ def main():
             "in_hs300": w_hs300 > 0, "w_hs300": w_hs300, "w_sz50": w_sz50,
         })
 
-    if latest_date != prev_lu_state.get("date"):
-        with open(prev_lu_path, "w", encoding="utf-8") as f:
-            json.dump({"date": latest_date, "streaks": today_lu_map}, f, ensure_ascii=False)
+    with open(prev_lu_path, "w", encoding="utf-8") as f:
+        json.dump({
+            "prev_date": yday_date,
+            "prev_streaks": prev_streaks,
+            "curr_date": latest_date,
+            "curr_streaks": today_lu_map,
+        }, f, ensure_ascii=False, indent=2)
 
     breadth_25d = [x for x in prev_desk.get("breadth_25d", []) if x["date"] != latest_date]
     tot_tr = up + down + flat

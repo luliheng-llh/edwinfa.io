@@ -424,7 +424,7 @@
     "d20": -7.07
   },
   "thermometer": {
-    "score": 71,
+    "score": 73,
     "label": "偏热 · 积极做多",
     "amt_yi": 13684.6,
     "amt_delta": 120.8,
@@ -434,14 +434,14 @@
     "flat": 85,
     "up_ratio": 84.6,
     "median_pct": 1.76,
-    "lu": 117,
+    "lu": 105,
     "ld": 24,
     "big_drop": 28,
-    "yday_lu_cnt": 50,
-    "yday_lu_prem": 1.97,
-    "yday_lu_wr": 58.0,
-    "max_streak": 1,
-    "max_streak_name": "首板主导"
+    "yday_lu_cnt": 59,
+    "yday_lu_prem": 2.58,
+    "yday_lu_wr": 71.2,
+    "max_streak": 4,
+    "max_streak_name": "国光电器(4板)"
   },
   "breadth_25d": [
     {
@@ -740,7 +740,7 @@
       "flat": 85,
       "up_ratio": 84.6,
       "median_pct": 1.76,
-      "lu": 117,
+      "lu": 105,
       "ld": 24,
       "big_drop": 28
     }
@@ -1348,7 +1348,98 @@
       "w_sz50": 3.904
     }
   ],
-  "ladder": [],
+  "ladder": [
+    {
+      "code": "sz.002045",
+      "name": "国光电器",
+      "board": "SZ_MAIN",
+      "streak": 4,
+      "close": 14.81,
+      "pct": 10.03,
+      "amt_yi": 31.09,
+      "turn": 37.75
+    },
+    {
+      "code": "sz.002724",
+      "name": "海洋王",
+      "board": "SZ_MAIN",
+      "streak": 3,
+      "close": 12.75,
+      "pct": 10.01,
+      "amt_yi": 13.3,
+      "turn": 18.93
+    },
+    {
+      "code": "sz.002368",
+      "name": "太极股份",
+      "board": "SZ_MAIN",
+      "streak": 3,
+      "close": 15.75,
+      "pct": 9.99,
+      "amt_yi": 3.51,
+      "turn": 3.62
+    },
+    {
+      "code": "sh.603578",
+      "name": "三星新材",
+      "board": "SH_MAIN",
+      "streak": 3,
+      "close": 9.85,
+      "pct": 10.06,
+      "amt_yi": 2.01,
+      "turn": 11.73
+    },
+    {
+      "code": "sz.002583",
+      "name": "海能达",
+      "board": "SZ_MAIN",
+      "streak": 3,
+      "close": 11.28,
+      "pct": 10.05,
+      "amt_yi": 1.85,
+      "turn": 1.28
+    },
+    {
+      "code": "sz.000573",
+      "name": "粤宏远Ａ",
+      "board": "SZ_MAIN",
+      "streak": 3,
+      "close": 5.58,
+      "pct": 10.06,
+      "amt_yi": 0.51,
+      "turn": 1.44
+    },
+    {
+      "code": "sz.000888",
+      "name": "峨眉山Ａ",
+      "board": "SZ_MAIN",
+      "streak": 2,
+      "close": 16.46,
+      "pct": 10.03,
+      "amt_yi": 13.16,
+      "turn": 15.34
+    },
+    {
+      "code": "sh.603360",
+      "name": "百傲化学",
+      "board": "SH_MAIN",
+      "streak": 2,
+      "close": 13.13,
+      "pct": 9.97,
+      "amt_yi": 7.01,
+      "turn": 7.85
+    },
+    {
+      "code": "sz.000796",
+      "name": "凯撒旅业",
+      "board": "SZ_MAIN",
+      "streak": 2,
+      "close": 3.72,
+      "pct": 10.06,
+      "amt_yi": 0.78,
+      "turn": 1.58
+    }
+  ],
   "radars": {
     "lowvol_hs300_today": [
       {
