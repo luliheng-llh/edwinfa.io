@@ -41,6 +41,7 @@ jobs:
       - name: Run cloud daily market & intelligence update
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
         run: |
           python -u scripts/cloud_daily_update.py
 

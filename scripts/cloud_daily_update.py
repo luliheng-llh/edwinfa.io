@@ -815,9 +815,95 @@ def fetch_live_cb(prev_cb: dict, hist_groups: dict, name_map: dict, pulse_cache:
         return prev_cb
 
 
+def load_ifind_override() -> dict:
+    """Load latest同花顺 iFinD MCP snapshot override (if present)."""
+    p = os.path.join(DATA_DIR, "ifind_override.json")
+    if not os.path.exists(p):
+        return {}
+    try:
+        data = json.load(open(p, "r", encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception as e:
+        print(f"[WARN] Failed to load ifind_override.json: {e}")
+        return {}
+
+
+def fetch_ifind_http_snapshot() -> dict:
+    """Optional headless iFinD HTTP API hook when IFIND_REFRESH_TOKEN is configured in GitHub Secrets."""
+    token = os.environ.get("IFIND_REFRESH_TOKEN", "").strip()
+    if not token:
+        return {}
+    try:
+        r = requests.post(
+            "https://quantapi.51ifind.com/api/v1/get_access_token",
+            headers={"refresh_token": token, "Content-Type": "application/json"},
+            timeout=12,
+        )
+        if r.status_code != 200:
+            print(f"[WARN] iFinD HTTP token exchange returned {r.status_code}")
+            return {}
+        access_token = (r.json().get("data") or {}).get("access_token", "")
+        if not access_token:
+            return {}
+        today = time.strftime("%Y-%m-%d")
+        rq = requests.post(
+            "https://quantapi.51ifind.com/api/v1/cmd_history_quotation",
+            headers={"access_token": access_token, "Content-Type": "application/json"},
+            json={
+                "codes": "000016.SH,000300.SH,000905.SH",
+                "indicators": "open,high,low,close,volume,changeRatio",
+                "startdate": today,
+                "enddate": today,
+            },
+            timeout=12,
+        )
+        if rq.status_code != 200:
+            return {}
+        tables = rq.json().get("tables") or []
+        key_map = {"000016.SH": "sz50", "000300.SH": "hs300", "000905.SH": "zz500"}
+        bms = {}
+        for tb in tables:
+            bk = key_map.get(tb.get("thscode", ""))
+            vals = tb.get("table") or {}
+            if bk and vals.get("close"):
+                bms[bk] = {
+                    "open": float(vals["open"][-1]),
+                    "high": float(vals["high"][-1]),
+                    "low": float(vals["low"][-1]),
+                    "close": float(vals["close"][-1]),
+                    "volume": float(vals["volume"][-1]),
+                    "pctChg": float(vals["changeRatio"][-1]),
+                }
+        if bms:
+            print(f"[INFO] Fetched live iFinD HTTP benchmarks for {today}: {list(bms.keys())}")
+            return {"date": today, "benchmarks": bms, "source_label": "同花顺 iFinD HTTP 实时"}
+    except Exception as e:
+        print(f"[WARN] iFinD HTTP API skipped: {e}")
+    return {}
+
+
+def is_allowed_direct_url(url: str) -> bool:
+    if not url or not url.startswith(("http://", "https://")):
+        return False
+    low = url.lower()
+    if "/share/subject/" in low:
+        return False
+    return any(dom in low for dom in ALLOWED_DOMAINS)
+
+
 def main():
     t0 = time.time()
     prev_desk = json.load(open(DESK_JSON, "r", encoding="utf-8"))
+    ifind_ov = load_ifind_override()
+    ifind_http = fetch_ifind_http_snapshot()
+    if ifind_http and ifind_http.get("date", "") >= ifind_ov.get("date", ""):
+        merged_ov = dict(ifind_ov)
+        merged_ov.update(ifind_http)
+        if ifind_ov.get("benchmarks") and ifind_http.get("benchmarks"):
+            bm = dict(ifind_ov["benchmarks"])
+            bm.update(ifind_http["benchmarks"])
+            merged_ov["benchmarks"] = bm
+        ifind_ov = merged_ov
     with gzip.open(os.path.join(DATA_DIR, "universe_meta.json.gz"), "rt", encoding="utf-8") as f:
         univ_rows = json.load(f)
     name_map = {r[0]: r[1] for r in univ_rows}
@@ -840,18 +926,30 @@ def main():
         raise RuntimeError("Failed to fetch sh000300 quote from Tencent; aborting.")
     latest_date = hs300_q["date"]
 
-    # 2. Update rolling 90d benchmarks
+    # 2. Update rolling 90d benchmarks (prioritize official iFinD values when date matches)
+    ifind_bms = ifind_ov.get("benchmarks", {}) if ifind_ov.get("date") == latest_date else {}
     for bkey, bsym in bench_syms.items():
-        q = quotes.get(bsym)
-        if not q or q["close"] <= 0:
-            continue
+        if bkey in ifind_bms:
+            ib = ifind_bms[bkey]
+            row_entry = {
+                "date": latest_date,
+                "open": float(ib["open"]), "high": float(ib["high"]), "low": float(ib["low"]),
+                "close": float(ib["close"]), "volume": float(ib["volume"]), "pctChg": float(ib["pctChg"]),
+            }
+        else:
+            q = quotes.get(bsym)
+            if not q or q["close"] <= 0:
+                continue
+            row_entry = {
+                "date": latest_date, "open": q["open"], "high": q["high"], "low": q["low"],
+                "close": q["close"], "volume": q["volume"], "pctChg": q["pct"],
+            }
         rows = [x for x in bench_data[bkey] if str(x["date"]) != latest_date]
-        rows.append({
-            "date": latest_date, "open": q["open"], "high": q["high"], "low": q["low"],
-            "close": q["close"], "volume": q["volume"], "pctChg": q["pct"],
-        })
+        rows.append(row_entry)
         rows.sort(key=lambda x: str(x["date"]))
         bench_data[bkey] = rows[-90:]
+    if ifind_bms:
+        print(f"[INFO] Applied official iFinD benchmarks for {latest_date}: {list(ifind_bms.keys())}")
     with open(bench_path, "w", encoding="utf-8") as f:
         json.dump(bench_data, f, ensure_ascii=False, separators=(",", ":"))
 
@@ -1120,10 +1218,35 @@ def main():
         rp["sector_pulse"] = calc_sector_pulse_map(rp.get("sector_codes", []), hist_groups, name_map, pulse_cache, quotes)
 
     news_updated, rumors_updated = fetch_daily_news_and_rumors(prev_desk.get("news", []), prev_desk.get("rumors", []), name_map, latest_date)
+    # Prioritize direct iFinD news items (strictly validated against the 6 allowed domains)
+    ifind_news_raw = [x for x in ifind_ov.get("ifind_news", []) if is_allowed_direct_url(x.get("source_url", ""))]
+    if ifind_news_raw:
+        seen_urls = {x.get("source_url", "") for x in ifind_news_raw}
+        seen_titles = {re.sub(r"\W+", "", x.get("title", ""))[:20] for x in ifind_news_raw}
+        rest_news = [
+            x for x in news_updated
+            if x.get("source_url", "") not in seen_urls
+            and re.sub(r"\W+", "", x.get("title", ""))[:20] not in seen_titles
+        ]
+        news_updated = ifind_news_raw + rest_news
+        news_updated.sort(key=lambda x: (x.get("event_date", ""), x.get("impact_score", 0)), reverse=True)
+        news_updated = news_updated[:24]
     for rm in rumors_updated:
         rm["sector_pulse"] = calc_sector_pulse_map(rm.get("sector_codes", []), hist_groups, name_map, pulse_cache, quotes)
 
-    sh_prop = dict(prev_desk.get("sh_property", {}))
+    # Attach official iFinD Convertible Bond index (000832.CSI) if available
+    cb_idx = ifind_ov.get("cb_index")
+    if isinstance(cb_idx, dict) and cb_idx.get("close"):
+        ov_cb = cb_updated.setdefault("overview", {})
+        ov_cb["csi_cb_close"] = cb_idx["close"]
+        ov_cb["csi_cb_pct"] = cb_idx.get("pct", 0.0)
+        ov_cb["csi_cb_amt_yi"] = cb_idx.get("amt_yi", 0.0)
+
+    sh_prop_path = os.path.join(DATA_DIR, "sh_property.json")
+    if os.path.exists(sh_prop_path):
+        sh_prop = json.load(open(sh_prop_path, "r", encoding="utf-8"))
+    else:
+        sh_prop = dict(prev_desk.get("sh_property", {}))
     if sh_prop.get("related_stocks"):
         codes = [x["code"] for x in sh_prop["related_stocks"]]
         role_map = {x["code"]: x["role"] for x in sh_prop["related_stocks"]}
@@ -1141,14 +1264,18 @@ def main():
         "next_trade_date": next_td,
         "stock_universe_count": len(univ_rows),
         "allowed_sources": sorted(ALLOWED_SOURCES),
+        "data_source_priority": "同花顺 iFinD 优先（行情统计/宏观EDB/指数/资讯） + 公共行情全量补充",
+        "ifind_synced_date": ifind_ov.get("date", ""),
     }
+    if ifind_ov.get("macro_strip"):
+        desk_data["macro_strip"] = ifind_ov["macro_strip"]
     desk_data["indices"] = idx_cards
     desk_data["style_spread"] = {
         "d1": round(idx_cards[0]["pct1d"] - idx_cards[2]["pct1d"], 2),
         "d5": round(idx_cards[0]["pct5d"] - idx_cards[2]["pct5d"], 2),
         "d20": round(idx_cards[0]["pct20d"] - idx_cards[2]["pct20d"], 2),
     }
-    desk_data["thermometer"] = {
+    thermo_dict = {
         "score": temp_score, "label": temp_label,
         "amt_yi": today_b["amt_yi"], "amt_delta": amt_delta, "amt20_avg": round(amt20_avg, 1),
         "up": up, "down": down, "flat": flat, "up_ratio": today_b["up_ratio"], "median_pct": today_b["median_pct"],
@@ -1158,6 +1285,13 @@ def main():
         "max_streak": ladder[0]["streak"] if ladder else 1,
         "max_streak_name": f"{ladder[0]['name']}({ladder[0]['streak']}板)" if ladder else "首板主导",
     }
+    if ifind_ov.get("date") == latest_date and ifind_ov.get("market_stats"):
+        ms = ifind_ov["market_stats"]
+        thermo_dict["ifind_amt_yi"] = ms.get("amt_yi")
+        thermo_dict["ifind_above_ma20_all"] = ms.get("above_ma20")
+        thermo_dict["ifind_above_ma60_all"] = ms.get("above_ma60")
+        thermo_dict["cyb_pct"] = ms.get("cyb_idx_pct")
+    desk_data["thermometer"] = thermo_dict
     desk_data["breadth_25d"] = breadth_25d
     desk_data["boards"] = board_list
     desk_data["top_turnover"] = sorted(active_rows, key=lambda x: -x["amt_yi"])[:15]

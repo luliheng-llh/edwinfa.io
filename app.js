@@ -100,8 +100,9 @@
   }
 
   // Header & Macro Strip
+  const srcTag = D.meta.data_source_priority ? " · 数据源：同花顺 iFinD 优先" : "";
   document.getElementById("headerMeta").textContent =
-    `最新收盘：${D.meta.latest_trade_date}（全A ${D.meta.stock_universe_count} 只真实数据） · 备战交易日：${D.meta.next_trade_date}`;
+    `最新收盘：${D.meta.latest_trade_date}（全A ${D.meta.stock_universe_count} 只真实数据） · 备战交易日：${D.meta.next_trade_date}${srcTag}`;
 
   (function renderMacroStrip() {
     const biasColor = { bullish: "c-up", bearish: "c-down", hawkish: "c-neu", neutral: "c-acc" };
