@@ -3,9 +3,9 @@ name: Daily Cloud Update & Deploy ALPHA DESK
 on:
   schedule:
     # 北京时间 15:45 (UTC 07:45) 周一至周五盘后自动刷新盘面、雷达、可转债与新研报
-    - cron: "45 7 * * 1-5"
+    - cron: "*/30 * * * *"
     # 北京时间 21:00 (UTC 13:00) 周一至周五晚间二次刷新最新研报与新闻解读
-    - cron: "0 13 * * 1-5"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
