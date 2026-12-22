@@ -891,6 +891,298 @@ def is_allowed_direct_url(url: str) -> bool:
     return any(dom in low for dom in ALLOWED_DOMAINS)
 
 
+NT_ETF_SYMS = ["sh510300", "sh510310", "sh510330", "sz159919", "sh510050", "sh510500", "sh512100", "sz159915"]
+
+SECTOR_CODE_MAP = {
+    "A股宏观策略": ["sh.601318", "sh.600519", "sh.600036"],
+    "非银金融 / 高股息红利": ["sh.600030", "sh.601318", "sh.601088", "sh.601288"],
+    "可转债 / 电子制造": ["sh.603228", "sz.002475", "sh.601138"],
+    "黄金 / 有色金属": ["sh.601899", "sh.600547", "sh.603993"],
+    "AI算力 / 光模块": ["sz.300308", "sz.300502", "sz.002837"],
+    "银行 / 红利蓝筹": ["sh.601288", "sh.601939", "sh.600036"],
+    "券商 / 非银金融": ["sh.600030", "sh.601318", "sh.601628"],
+}
+for _kws, _sec, _codes in INDUSTRY_TAXONOMY:
+    SECTOR_CODE_MAP[_sec] = _codes
+
+SW1_NEWS_MAP = {
+    "半导体 / 电子硬科技": "电子",
+    "AI算力 / 液冷光通信": "通信",
+    "人形机器人 / 高端机械": "机械设备",
+    "计算机 / AI软件应用": "计算机",
+    "房地产 / 上海地产链": "房地产",
+    "非银金融 / 高股息红利": "非银金融",
+    "银行 / 高股息压舱石": "银行",
+    "医药生物 / CXO创新药": "医药生物",
+    "基础化工 / 氟化工": "基础化工",
+    "新能源 / 锂电光伏储能": "电力设备",
+    "商业航天 / 国防军工": "国防军工",
+    "传媒互联网 / 游戏AI应用": "传媒",
+    "汽车整车 / 智能驾驶": "汽车",
+    "煤炭 / 高股息红利": "煤炭",
+    "电力公用事业 / 红利": "公用事业",
+    "有色金属 / 黄金资源": "有色金属",
+    "石油石化 / 能源红利": "石油石化",
+    "大消费 / 白酒免税文旅": "食品饮料",
+    "家用电器 / 消费升级": "家用电器",
+    "农林牧渔 / 生猪养殖": "农林牧渔",
+    "交通运输 / 港口快递": "交通运输",
+    "可转债 / 电子制造": "电子",
+}
+
+
+def update_national_team(quotes: dict, bench_data: dict, latest_date: str) -> dict:
+    nt_path = os.path.join(DATA_DIR, "national_team.json")
+    if not os.path.exists(nt_path):
+        return {}
+    nt = json.load(open(nt_path, "r", encoding="utf-8"))
+    etfs = nt.get("etfs", [])
+    hs_pct = float(bench_data["hs300"][-1]["pctChg"]) if bench_data.get("hs300") else 0.0
+    tot_mv = 0.0
+    tot_nt_mv = 0.0
+    tot_amt = 0.0
+    est_buy_today = 0.0
+
+    for e in etfs:
+        sym = ("sh" if e["code"].endswith(".SH") else "sz") + e["code"][:6]
+        q = quotes.get(sym)
+        if q and q["date"] == latest_date and q["close"] > 0:
+            e["close"] = round(q["close"], 3)
+            e["pct"] = round(q["pct"], 2)
+            e["amt_yi"] = round(q["amount"] / 1e8, 2)
+        avg10 = float(e.get("avg10_amt_yi") or max(e["amt_yi"], 1.0))
+        vr = round(e["amt_yi"] / max(avg10, 0.1), 2)
+        e["vol_ratio"] = vr
+        sh = float(e["shares_yi"])
+        e["mv_yi"] = round(sh * e["close"], 1)
+        nt_sh = e["q2_shares_yi"] * (e["inst_pct"] / 100.0) * 0.65 + max(0.0, sh - e["q2_shares_yi"]) * e["w_nt"]
+        e["nt_est_mv_yi"] = round(nt_sh * e["close"], 1)
+        e["status_tag"] = "🔥 放量护盘" if vr >= 2.0 else ("⚡ 温和放量" if vr >= 1.3 else "常态运行")
+        tot_mv += e["mv_yi"]
+        tot_nt_mv += e["nt_est_mv_yi"]
+        tot_amt += e["amt_yi"]
+        if e["amt_yi"] > 1.5 * avg10:
+            direction = -1.0 if e["pct"] > 2.0 else 1.0
+            est_buy_today += direction * (e["amt_yi"] - avg10) * 0.65 * e["w_nt"]
+
+    df_rows = nt.get("daily_flow", [])
+    existing = next((r for r in df_rows if r["date"] == latest_date), None)
+    if existing and existing.get("source") == "iFinD":
+        pass  # keep verified iFinD-built row intact
+    else:
+        df_rows = [r for r in df_rows if r["date"] != latest_date]
+        df_rows.append({
+            "date": latest_date,
+            "net_yi": round(est_buy_today, 2),
+            "cum_yi": 0.0,
+            "etf_amt_yi": round(tot_amt, 1),
+            "hs300_pct": round(hs_pct, 2),
+            "method": "T日放量估算（T+1早间份额校准）",
+            "source": "tencent_est",
+        })
+        df_rows.sort(key=lambda x: x["date"])
+        df_rows = df_rows[-25:]
+        cum = 0.0
+        for r in df_rows:
+            cum = round(cum + float(r["net_yi"]), 2)
+            r["cum_yi"] = cum
+    nt["daily_flow"] = df_rows
+
+    # Update live MV for top 15 direct holdings
+    for h in nt.get("direct_holdings", []):
+        q = quotes.get(to_tc_sym(h["code"]))
+        if q and q["close"] > 0:
+            h["close"] = round(q["close"], 2)
+            h["pct1d"] = round(q["pct"], 2)
+            live_mv = h["shares_wan"] * q["close"] / 10000.0
+            h["live_mv_yi"] = round(live_mv, 1)
+            h["day_pnl_yi"] = round(live_mv * (q["pct"] / (100.0 + q["pct"])) if q["pct"] != -100 else 0.0, 2)
+        else:
+            h.setdefault("close", 0.0)
+            h.setdefault("pct1d", 0.0)
+            h.setdefault("live_mv_yi", h["q3_mv_yi"])
+            h.setdefault("day_pnl_yi", 0.0)
+
+    sm = nt.setdefault("summary", {})
+    pool = float(sm.get("position_pool_yi", 10000.0))
+    est_pos = round(min(98.0, tot_nt_mv / max(pool, 1.0) * 100.0), 1)
+    sm["etf_total_mv_yi"] = round(tot_mv, 1)
+    sm["nt_etf_est_mv_yi"] = round(tot_nt_mv, 1)
+    sm["est_position_pct"] = est_pos
+    sm["position_label"] = "高位托底护盘" if est_pos >= 70 else ("中高仓位稳市" if est_pos >= 45 else "中性观察")
+    sm["today_est_flow_yi"] = df_rows[-1]["net_yi"]
+    sm["today_method"] = df_rows[-1]["method"]
+    sm["mtd_est_flow_yi"] = df_rows[-1]["cum_yi"]
+    nt["updated_at"] = latest_date
+
+    with open(nt_path, "w", encoding="utf-8") as f:
+        json.dump(nt, f, ensure_ascii=False, indent=2, allow_nan=False)
+    return nt
+
+
+def _fetch_sina_5m_vol_map(symbol: str, target_date: str) -> dict:
+    try:
+        r = requests.get(
+            "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData",
+            params={"symbol": symbol, "scale": 5, "ma": "no", "datalen": 140},
+            headers={"User-Agent": "Mozilla/5.0"}, timeout=10,
+        )
+        if r.status_code != 200:
+            return {}
+        out = {}
+        for it in r.json():
+            day = str(it.get("day", ""))
+            if day.startswith(target_date):
+                out[day.split(" ")[1][:5]] = float(it.get("volume", 0) or 0)
+        return out
+    except Exception:
+        return {}
+
+
+def update_intraday_volume_and_sector_flow(ifind_ov: dict, hist_groups: dict, name_map: dict, pulse_cache: dict,
+                                           quotes: dict, latest_date: str, prev_date: str,
+                                           today_amt_yi: float, prev_amt_yi: float) -> tuple:
+    iv_path = os.path.join(DATA_DIR, "intraday_vol_history.json")
+    iv_hist = json.load(open(iv_path, "r", encoding="utf-8")) if os.path.exists(iv_path) else {"times": [], "days": {}, "sources": {}}
+    times = iv_hist.get("times") or []
+    days = iv_hist.setdefault("days", {})
+    srcs = iv_hist.setdefault("sources", {})
+
+    if latest_date not in days and times:
+        vsh = _fetch_sina_5m_vol_map("sh000001", latest_date)
+        vsz = _fetch_sina_5m_vol_map("sz399001", latest_date)
+        if len(vsh) >= 40 and len(vsz) >= 40:
+            raw = [vsh.get(t, 0.0) + vsz.get(t, 0.0) * 1.10 for t in times]
+            scale = max(today_amt_yi, 100.0) / max(1.0, sum(raw))
+            days[latest_date] = [round(v * scale, 2) for v in raw]
+            srcs[latest_date] = "sina_vol_scaled"
+            keep = sorted(days.keys())[-5:]
+            iv_hist["days"] = {k: days[k] for k in keep}
+            iv_hist["sources"] = {k: srcs.get(k, "live") for k in keep}
+            with open(iv_path, "w", encoding="utf-8") as f:
+                json.dump(iv_hist, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            days = iv_hist["days"]
+
+    sorted_d = sorted(days.keys())
+    td_key = latest_date if latest_date in days else (sorted_d[-1] if sorted_d else latest_date)
+    pv_key = prev_date if prev_date in days else (sorted_d[-2] if len(sorted_d) >= 2 else td_key)
+    tb = days.get(td_key, [])
+    pb = days.get(pv_key, [])
+    tcum, pcum = [], []
+    ct = cp = 0.0
+    for i in range(len(tb)):
+        ct += float(tb[i])
+        tcum.append(round(ct, 1))
+        cp += float(pb[i]) if i < len(pb) else 0.0
+        pcum.append(round(cp, 1))
+
+    slot_defs = [
+        ("09:30–10:00", 0, 6),
+        ("10:00–11:30", 6, 24),
+        ("13:00–14:00", 24, 36),
+        ("14:00–15:00", 36, 48),
+    ]
+    slots = []
+    for lbl, s0, s1 in slot_defs:
+        t_s = round(sum(tb[s0:s1]), 1)
+        p_s = round(sum(pb[s0:s1]), 1)
+        d_s = round(t_s - p_s, 1)
+        dp_s = round(d_s / max(p_s, 1.0) * 100.0, 1)
+        slots.append({"label": lbl, "today_yi": t_s, "prev_yi": p_s, "delta_yi": d_s, "delta_pct": dp_s, "is_peak_surge": False})
+    if slots:
+        peak = max(slots, key=lambda x: x["delta_pct"])
+        if peak["delta_yi"] > 0:
+            peak["is_peak_surge"] = True
+
+    t_tot = round(sum(tb), 1)
+    p_tot = round(sum(pb), 1)
+    intraday_volume = {
+        "today_date": td_key, "prev_date": pv_key,
+        "today_source": srcs.get(td_key, "live"), "prev_source": srcs.get(pv_key, "live"),
+        "times": times, "today_bar_yi": tb, "prev_bar_yi": pb,
+        "today_cum_yi": tcum, "prev_cum_yi": pcum,
+        "today_total_yi": t_tot, "prev_total_yi": p_tot,
+        "delta_yi": round(t_tot - p_tot, 1),
+        "delta_pct": round((t_tot - p_tot) / max(p_tot, 1.0) * 100.0, 2),
+        "slots": slots,
+    }
+
+    # Sector capital flow on volume expansion
+    sw_rows = ifind_ov.get("sector_flow_sw", []) if ifind_ov.get("date") == latest_date else []
+    if sw_rows:
+        all_secs = sorted(sw_rows, key=lambda x: -float(x["amt_delta_yi"]))
+        inflow_top = sorted([x for x in sw_rows if x["pct1d"] > 0], key=lambda x: (-float(x["amt_delta_yi"]), -float(x["pct1d"])))[:10]
+        outflow_top = sorted([x for x in sw_rows if x["pct1d"] < 0], key=lambda x: -float(x["amt_delta_yi"]))[:10]
+        sf_source = "同花顺 iFinD 申万一级行业"
+    else:
+        tmp = []
+        for _kws, sec_name, codes in INDUSTRY_TAXONOMY:
+            sp = calc_sector_pulse_map(codes, hist_groups, name_map, pulse_cache, quotes)
+            amt_now = sum(st.get("amt1d_yi", 0.0) for st in sp.get("stocks", []))
+            vr = float(sp.get("vol_ratio", 1.0) or 1.0)
+            prev_amt_est = amt_now / max(vr, 0.2)
+            delta_yi = round(amt_now - prev_amt_est, 1)
+            tmp.append({
+                "code": "", "name": sec_name, "pct1d": round(float(sp.get("pct1d", 0.0)), 2),
+                "amt_yi": round(amt_now, 1), "amt_delta_yi": delta_yi,
+                "amt_delta_pct": round((vr - 1.0) * 100.0, 1),
+            })
+        all_secs = sorted(tmp, key=lambda x: -float(x["amt_delta_yi"]))
+        inflow_top = sorted([x for x in tmp if x["pct1d"] > 0], key=lambda x: (-float(x["amt_delta_yi"]), -float(x["pct1d"])))[:10]
+        outflow_top = sorted([x for x in tmp if x["pct1d"] < 0], key=lambda x: -float(x["amt_delta_yi"]))[:10]
+        sf_source = "核心赛道龙头聚合估算"
+
+    peak_lbl = next((s["label"] for s in slots if s["is_peak_surge"]), "全天")
+    peak_delta = next((s["delta_yi"] for s in slots if s["is_peak_surge"]), intraday_volume["delta_yi"])
+    peak_dp = next((s["delta_pct"] for s in slots if s["is_peak_surge"]), intraday_volume["delta_pct"])
+    in_str = "、".join(f"{x['name']}({x['pct1d']:+.2f}%, 增量{x['amt_delta_yi']:+.1f}亿)" for x in inflow_top[:3]) or "暂无显著放量上涨行业"
+    out_str = "、".join(f"{x['name']}({x['pct1d']:+.2f}%, 增量{x['amt_delta_yi']:+.1f}亿)" for x in outflow_top[:3]) or "暂无显著放量下跌行业"
+    surge_summary = f"全天较前日成交 {intraday_volume['delta_yi']:+.1f}亿（{intraday_volume['delta_pct']:+.2f}%），放量峰值集中在 {peak_lbl}（较前日 {peak_delta:+.1f}亿 / {peak_dp:+.1f}%）。资金放量流入：{in_str}；资金放量承压流出：{out_str}。"
+
+    sector_flow = {
+        "date": latest_date,
+        "source": sf_source,
+        "surge_summary": surge_summary,
+        "inflow_top": inflow_top,
+        "outflow_top": outflow_top,
+        "all_sectors": all_secs,
+    }
+    return intraday_volume, sector_flow
+
+
+def enrich_news_sector_pulses(news_list: list, sector_flow: dict, hist_groups: dict,
+                              name_map: dict, pulse_cache: dict, quotes: dict) -> None:
+    sw_map = {x["name"]: x["pct1d"] for x in sector_flow.get("all_sectors", [])}
+    sp_cache = {}
+    for item in news_list:
+        pulses = []
+        for sname in (item.get("sectors") or [])[:3]:
+            if sname in sp_cache:
+                pulses.append(sp_cache[sname])
+                continue
+            codes = SECTOR_CODE_MAP.get(sname)
+            if not codes:
+                for kws, _sec, cs in INDUSTRY_TAXONOMY:
+                    if any(kw in sname for kw in kws):
+                        codes = cs
+                        break
+            if not codes:
+                codes = SECTOR_CODE_MAP["A股宏观策略"]
+            p = calc_sector_pulse_map(codes, hist_groups, name_map, pulse_cache, quotes)
+            sw_name = SW1_NEWS_MAP.get(sname)
+            pct1d = sw_map[sw_name] if sw_name and sw_name in sw_map else p.get("pct1d", 0.0)
+            entry = {
+                "name": sname,
+                "pct1d": round(float(pct1d), 2),
+                "pct5d": round(float(p.get("pct5d", 0.0)), 2),
+                "pct20d": round(float(p.get("pct20d", 0.0)), 2),
+                "flow5d_yi": round(float(p.get("flow5d_yi", 0.0)), 2),
+            }
+            sp_cache[sname] = entry
+            pulses.append(entry)
+        item["sector_pulses"] = pulses
+
+
 def main():
     t0 = time.time()
     prev_desk = json.load(open(DESK_JSON, "r", encoding="utf-8"))
@@ -914,9 +1206,9 @@ def main():
     bench_path = os.path.join(DATA_DIR, "benchmarks_90d.json")
     bench_data = json.load(open(bench_path, "r", encoding="utf-8"))
 
-    # 1. Fetch live Tencent quotes for benchmarks + all listed stocks
+    # 1. Fetch live Tencent quotes for benchmarks + 8 National Team ETFs + all listed stocks
     bench_syms = {"sz50": "sh000016", "hs300": "sh000300", "zz500": "sh000905"}
-    all_tc = list(bench_syms.values()) + [to_tc_sym(r[0]) for r in univ_rows]
+    all_tc = list(bench_syms.values()) + NT_ETF_SYMS + [to_tc_sym(r[0]) for r in univ_rows]
     print(f"Fetching Tencent quotes for {len(all_tc)} symbols...")
     quotes = fetch_tencent_batch(all_tc)
     print(f"Fetched {len(quotes)} live quotes in {time.time()-t0:.1f}s")
@@ -1306,11 +1598,22 @@ def main():
         "lowvol_all_today_top": lv_hs300_today[:15],
         "jdip_hs300_today": jdip_today[:15],
     }
+    # 6.5 National Team tracking, Intraday 5-min volume comparison & Sector flow, News sector pulses
+    nt_data = update_national_team(quotes, bench_data, latest_date)
+    intraday_volume, sector_flow = update_intraday_volume_and_sector_flow(
+        ifind_ov, hist_groups, name_map, pulse_cache, quotes,
+        latest_date, prev_b["date"], today_b["amt_yi"], prev_b["amt_yi"],
+    )
+    enrich_news_sector_pulses(news_updated, sector_flow, hist_groups, name_map, pulse_cache, quotes)
+
     desk_data["news"] = news_updated
     desk_data["rumors"] = rumors_updated
     desk_data["research_reports"] = reports_merged
     desk_data["convertible_bonds"] = cb_updated
     desk_data["sh_property"] = sh_prop
+    desk_data["national_team"] = nt_data
+    desk_data["intraday_volume"] = intraday_volume
+    desk_data["sector_flow"] = sector_flow
     desk_data["quant_timing"] = qs.compute_quant_panel(
         bench_data=bench_data,
         breadth_hist=bh_list,

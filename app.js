@@ -207,6 +207,15 @@
     const delBtn = showDelete
       ? `<button class="chip-btn" style="padding:2px 7px;font-size:11px;" data-del-news="${item.id}">删除</button>`
       : "";
+    const secPerfHtml = (item.sector_pulses && item.sector_pulses.length)
+      ? `<div class="nc-sec-perf">${item.sector_pulses.map(sp => `
+          <span class="nc-sp-chip">
+            <b class="sn">${sp.name}</b>
+            <span>当日 ${fmtPct(sp.pct1d)}</span>
+            <span>5日 ${fmtPct(sp.pct5d)}</span>
+            <span>20日 ${fmtPct(sp.pct20d)}</span>
+          </span>`).join("")}</div>`
+      : "";
     return `
       <div class="news-card ${ic.card}">
         <div class="nc-top">
@@ -222,6 +231,7 @@
         </div>
         <h3 class="nc-title">${item.title}</h3>
         <p class="nc-summary">${item.summary}</p>
+        ${secPerfHtml}
         <div class="nc-interp">
           <div class="lbl">💡 交易员深度解读</div>
           <p>${item.interpretation}</p>
@@ -1298,11 +1308,11 @@
             <span class="qt-badge" style="font-size:13.5px;padding:3px 10px;">${qt.action}</span>
             <span class="qt-ov-meta">得分 <b class="${scoreCls}">${qt.score}/100</b>（${qt.total >= 0 ? "+" : ""}${qt.total}/${qt.max_abs}） · 建议仓位 <b>${qt.position}</b></span>
           </div>
-          <button class="btn-ghost" id="btnGoBreadth">盘面量化指标详情 →</button>
+          <button class="btn-ghost" id="btnGoBreadth">量化择时与选股 →</button>
         </div>
       `;
       const goBtn = document.getElementById("btnGoBreadth");
-      if (goBtn) goBtn.onclick = () => switchView("breadth");
+      if (goBtn) goBtn.onclick = () => switchView("radar");
     }
 
     const bnEl = document.getElementById("qtBanner");
@@ -1564,11 +1574,341 @@
     }
   }
 
+  // ==================== INTRADAY 5-MIN VOLUME & SECTOR FLOW (盘面) ====================
+  function renderIntradayAndSectorFlow() {
+    const iv = D.intraday_volume;
+    const sf = D.sector_flow;
+    if (iv) {
+      const subEl = document.getElementById("ivSub");
+      if (subEl) subEl.textContent = `今日 ${iv.today_date}（${iv.today_source}） vs 前一交易日 ${iv.prev_date}（${iv.prev_source}） · 两市5分钟成交额对比。`;
+      const kEl = document.getElementById("ivKpis");
+      if (kEl) {
+        const dCls = iv.delta_yi >= 0 ? "c-up" : "c-down";
+        kEl.innerHTML = `
+          <div class="qt-kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px;">
+            <div class="qt-kpi"><div class="k">今日两市总成交</div><div class="v">${Number(iv.today_total_yi).toFixed(0)}亿</div><div class="s">${iv.today_date}</div></div>
+            <div class="qt-kpi"><div class="k">前日两市总成交</div><div class="v">${Number(iv.prev_total_yi).toFixed(0)}亿</div><div class="s">${iv.prev_date}</div></div>
+            <div class="qt-kpi"><div class="k">较前日增减额</div><div class="v ${dCls}">${iv.delta_yi >= 0 ? '+' : ''}${Number(iv.delta_yi).toFixed(1)}亿</div><div class="s">量能变化率 ${iv.delta_pct >= 0 ? '+' : ''}${Number(iv.delta_pct).toFixed(2)}%</div></div>
+            <div class="qt-kpi"><div class="k">放量最显著时段</div><div class="v c-neu">${(iv.slots || []).find(s => s.is_peak_surge)?.label || "全天均衡"}</div><div class="s">关注该时段资金承接</div></div>
+          </div>
+          <div class="iv-slots">
+            ${(iv.slots || []).map(s => `
+              <div class="iv-slot ${s.is_peak_surge ? 'peak' : ''}">
+                <div class="sl-t"><span>${s.label}</span>${s.is_peak_surge ? '<span style="color:#fde68a;font-weight:700;">🔥 峰值放量</span>' : ''}</div>
+                <div class="sl-v">${Number(s.today_yi).toFixed(0)}亿 <span class="c-muted" style="font-size:11px;font-weight:400;">/ 昨${Number(s.prev_yi).toFixed(0)}亿</span></div>
+                <div class="sl-d ${s.delta_yi >= 0 ? 'c-up' : 'c-down'}">${s.delta_yi >= 0 ? '+' : ''}${Number(s.delta_yi).toFixed(1)}亿 (${s.delta_pct >= 0 ? '+' : ''}${Number(s.delta_pct).toFixed(1)}%)</div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+    }
+    if (sf) {
+      const sn = document.getElementById("sfSourceNote");
+      if (sn) sn.textContent = `数据源：${sf.source}（${sf.date}），按较前日成交额增量排序。`;
+      const sm = document.getElementById("sfSummary");
+      if (sm) sm.textContent = "🧭 " + (sf.surge_summary || "");
+      const renderRows = arr => (arr || []).map(x => `
+        <tr>
+          <td style="text-align:left;font-weight:600;">${x.name}</td>
+          <td>${fmtPct(x.pct1d)}</td>
+          <td>${Number(x.amt_yi).toFixed(1)}亿</td>
+          <td class="${x.amt_delta_yi >= 0 ? 'c-up' : 'c-down'}"><b>${x.amt_delta_yi >= 0 ? '+' : ''}${Number(x.amt_delta_yi).toFixed(1)}亿</b></td>
+          <td>${x.amt_delta_pct >= 0 ? '+' : ''}${Number(x.amt_delta_pct).toFixed(1)}%</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5" class="c-muted">暂无符合条件板块</td></tr>`;
+      const bIn = document.querySelector("#tblSfInflow tbody");
+      const bOut = document.querySelector("#tblSfOutflow tbody");
+      if (bIn) bIn.innerHTML = renderRows(sf.inflow_top);
+      if (bOut) bOut.innerHTML = renderRows(sf.outflow_top);
+    }
+  }
+
+  function drawIntradayVolChart() {
+    const iv = D.intraday_volume;
+    const c = document.getElementById("cIntradayVol");
+    const tt = document.getElementById("ttIntradayVol");
+    if (!iv || !c || !iv.times || iv.times.length < 2) return;
+    const p = prepCanvas(c);
+    if (!p) return;
+    const { ctx, w, h } = p;
+    const n = iv.times.length;
+    const padL = 44, padR = 52, padT = 18, padB = 26;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    const maxBar = Math.max(100, ...iv.today_bar_yi, ...iv.prev_bar_yi) * 1.15;
+    const maxCum = Math.max(1000, ...iv.today_cum_yi, ...iv.prev_cum_yi) * 1.08;
+    const slot = pw / n;
+    const bw = Math.max(2, slot * 0.38);
+    const xOf = i => padL + (i + 0.5) * slot;
+    const yB = v => padT + ph - (v / maxBar) * ph;
+    const yC = v => padT + ph - (v / maxCum) * ph;
+
+    function render(hi) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "rgba(148,163,184,0.14)"; ctx.lineWidth = 1;
+      for (let g = 0; g <= 3; g++) {
+        const yg = padT + (g / 3) * ph;
+        ctx.beginPath(); ctx.moveTo(padL, yg); ctx.lineTo(w - padR, yg); ctx.stroke();
+      }
+      ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "right";
+      ctx.fillText(`${Math.round(maxBar)}亿`, padL - 4, padT + 8);
+      ctx.fillText("0", padL - 4, h - padB);
+      ctx.textAlign = "left"; ctx.fillStyle = "#fbbf24";
+      ctx.fillText(`${Math.round(maxCum)}亿`, w - padR + 5, padT + 8);
+      ctx.fillText("0", w - padR + 5, h - padB);
+
+      // Bars: prev (left half) and today (right half)
+      for (let i = 0; i < n; i++) {
+        const cx = xOf(i);
+        const vp = iv.prev_bar_yi[i] || 0;
+        const vt = iv.today_bar_yi[i] || 0;
+        ctx.fillStyle = hi === i ? "rgba(203,213,225,0.75)" : "rgba(148,163,184,0.36)";
+        ctx.fillRect(cx - bw - 0.5, yB(vp), bw, padT + ph - yB(vp));
+        ctx.fillStyle = hi === i ? "#7dd3fc" : "#38bdf8";
+        ctx.globalAlpha = hi === i ? 0.98 : 0.72;
+        ctx.fillRect(cx + 0.5, yB(vt), bw, padT + ph - yB(vt));
+        ctx.globalAlpha = 1;
+      }
+
+      // Prev cum dashed line
+      ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (i === 0) ctx.moveTo(xOf(i), yC(iv.prev_cum_yi[i]));
+        else ctx.lineTo(xOf(i), yC(iv.prev_cum_yi[i]));
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+
+      // Today cum solid line
+      ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (i === 0) ctx.moveTo(xOf(i), yC(iv.today_cum_yi[i]));
+        else ctx.lineTo(xOf(i), yC(iv.today_cum_yi[i]));
+      }
+      ctx.stroke();
+
+      // X labels
+      ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "center";
+      [0, 5, 11, 17, 23, 29, 35, 41, 47].forEach(i => {
+        if (i < n) ctx.fillText(iv.times[i], xOf(i), h - 8);
+      });
+
+      if (hi !== null) {
+        const hx = xOf(hi);
+        ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, h - padB); ctx.stroke();
+        ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(hx, yC(iv.today_cum_yi[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    render(null);
+    if (tt) {
+      c.onmousemove = e => {
+        const rect = c.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const idx = Math.max(0, Math.min(n - 1, Math.floor(((mx - padL) / (rect.width - padL - padR)) * n)));
+        render(idx);
+        const diff = (iv.today_bar_yi[idx] || 0) - (iv.prev_bar_yi[idx] || 0);
+        const cdiff = (iv.today_cum_yi[idx] || 0) - (iv.prev_cum_yi[idx] || 0);
+        tt.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${iv.times[idx]}（5分钟 Bar）</div>
+          <div>今日单Bar：<b>${iv.today_bar_yi[idx].toFixed(1)}亿</b> · 昨日：<b>${iv.prev_bar_yi[idx].toFixed(1)}亿</b>（${diff >= 0 ? '+' : ''}${diff.toFixed(1)}亿）</div>
+          <div>今日累计：<b>${iv.today_cum_yi[idx].toFixed(0)}亿</b> · 昨日：<b>${iv.prev_cum_yi[idx].toFixed(0)}亿</b>（${cdiff >= 0 ? '+' : ''}${cdiff.toFixed(0)}亿）</div>`;
+        tt.style.display = "block";
+        tt.style.left = Math.max(6, mx + 14 + tt.offsetWidth > rect.width ? mx - tt.offsetWidth - 12 : mx + 12) + "px";
+        tt.style.top = "10px";
+      };
+      c.onmouseleave = () => { tt.style.display = "none"; render(null); };
+    }
+  }
+
+  // ==================== NATIONAL TEAM TRACKING (国家队动向) ====================
+  function renderNationalTeam() {
+    const nt = D.national_team;
+    if (!nt || !nt.summary) return;
+    const sm = nt.summary;
+    const tfCls = sm.today_est_flow_yi >= 0 ? "c-up" : "c-down";
+    const mtdCls = sm.mtd_est_flow_yi >= 0 ? "c-up" : "c-down";
+
+    const bn = document.getElementById("ntBanner");
+    if (bn) {
+      bn.innerHTML = `
+        <div class="nt-banner">
+          <div class="qt-top">
+            <div class="qt-title-grp">
+              <div style="font-size:12px;color:var(--muted);">🛡️ 国家队持仓与护盘动向 · 数据源：${nt.data_source} · 更新：${nt.updated_at}</div>
+              <div class="qt-badge" style="background:rgba(245,158,11,0.18);border-color:rgba(245,158,11,0.45);color:#fde68a;">${sm.signal_label}</div>
+            </div>
+            <div class="qt-metrics-right">
+              <div class="qt-score-box">
+                <div class="qs-k">估算ETF仓位</div>
+                <div class="qs-v c-neu">${Number(sm.est_position_pct).toFixed(1)}%</div>
+              </div>
+              <div class="qt-score-box">
+                <div class="qs-k">今日估算买卖</div>
+                <div class="qs-v ${tfCls}">${sm.today_est_flow_yi >= 0 ? '+' : ''}${Number(sm.today_est_flow_yi).toFixed(1)}亿</div>
+              </div>
+              <div class="qt-score-box">
+                <div class="qs-k">12月累计净流向</div>
+                <div class="qs-v ${mtdCls}">${sm.mtd_est_flow_yi >= 0 ? '+' : ''}${Number(sm.mtd_est_flow_yi).toFixed(1)}亿</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="nt-pos-wrap">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text2);margin-bottom:4px;">
+              <span>类平准 8 大核心 ETF 估算仓位水位（基准 1 万亿参考弹药池）：<b>${sm.position_label}</b></span>
+              <span><b>${Number(sm.nt_etf_est_mv_yi).toFixed(0)}亿</b> / ${Number(sm.position_pool_yi).toFixed(0)}亿</span>
+            </div>
+            <div class="nt-pos-bar"><div class="nt-pos-fill" style="width:${Math.min(100, sm.est_position_pct)}%"></div></div>
+          </div>
+
+          <div class="qt-kpis" style="grid-template-columns:repeat(4,1fr);">
+            <div class="qt-kpi"><div class="k">直接重仓 A 股 (2026Q3)</div><div class="v">${Number(sm.direct_q3_mv_yi).toFixed(0)}亿</div><div class="s">共 ${sm.direct_stock_cnt} 只披露重仓股</div></div>
+            <div class="qt-kpi"><div class="k">8 大核心 ETF 总规模</div><div class="v">${Number(sm.etf_total_mv_yi).toFixed(0)}亿</div><div class="s">国家队估算持有 ${Number(sm.nt_etf_est_mv_yi).toFixed(0)}亿</div></div>
+            <div class="qt-kpi"><div class="k">Q4 以来估算新增 ETF</div><div class="v ${sm.q4_est_flow_yi >= 0 ? 'c-up' : 'c-down'}">${sm.q4_est_flow_yi >= 0 ? '+' : ''}${Number(sm.q4_est_flow_yi).toFixed(1)}亿</div><div class="s">相对 2026-09-30 份额增量</div></div>
+            <div class="qt-kpi"><div class="k">当日流向测算口径</div><div class="v c-acc" style="font-size:12.5px;">${sm.today_method}</div><div class="s">历史日按 T+1 份额变动实测</div></div>
+          </div>
+
+          <div class="qt-summary">${sm.signal_note}</div>
+          <div class="qt-disclaimer">📐 测算口径：${sm.methodology}<br/>⚠️ ${sm.disclaimer}</div>
+        </div>
+      `;
+    }
+
+    const eb = document.querySelector("#tblNtEtfs tbody");
+    if (eb) {
+      eb.innerHTML = (nt.etfs || []).map(e => {
+        const tagCls = e.status_tag.includes("护盘") ? "nt-tag-surge" : (e.status_tag.includes("温和") ? "nt-tag-warm" : "nt-tag-norm");
+        return `
+          <tr>
+            <td style="text-align:left;"><b>${e.name}</b> <span class="c-muted" style="font-size:11px;">${e.code}</span></td>
+            <td>${Number(e.close).toFixed(3)}</td>
+            <td>${fmtPct(e.pct)}</td>
+            <td><b>${Number(e.amt_yi).toFixed(2)}亿</b></td>
+            <td class="${e.vol_ratio >= 2 ? 'c-neu' : ''}"><b>${Number(e.vol_ratio).toFixed(2)}x</b></td>
+            <td>${Number(e.shares_yi).toFixed(2)}</td>
+            <td class="${e.mtd_share_chg_yi >= 0 ? 'c-up' : 'c-down'}">${e.mtd_share_chg_yi >= 0 ? '+' : ''}${Number(e.mtd_share_chg_yi).toFixed(2)}</td>
+            <td>${Number(e.mv_yi).toFixed(0)}亿</td>
+            <td><b>${Number(e.nt_est_mv_yi).toFixed(0)}亿</b></td>
+            <td><span class="${tagCls}">${e.status_tag}</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    const db = document.querySelector("#tblNtDirect tbody");
+    if (db) {
+      db.innerHTML = (nt.direct_holdings || []).map(h => `
+        <tr>
+          <td style="text-align:left;"><b>${h.name}</b> <span class="c-muted" style="font-size:11px;">${h.raw_code}</span></td>
+          <td><span class="tag tag-cat">${h.industry}</span></td>
+          <td>${Number(h.shares_yi).toFixed(2)}</td>
+          <td>${Number(h.float_pct).toFixed(2)}%</td>
+          <td>${Number(h.q3_mv_yi).toFixed(1)}亿</td>
+          <td>${h.close ? Number(h.close).toFixed(2) : "—"}</td>
+          <td>${fmtPct(h.pct1d || 0)}</td>
+          <td><b>${Number(h.live_mv_yi || h.q3_mv_yi).toFixed(1)}亿</b></td>
+          <td class="${(h.day_pnl_yi || 0) >= 0 ? 'c-up' : 'c-down'}"><b>${(h.day_pnl_yi || 0) >= 0 ? '+' : ''}${Number(h.day_pnl_yi || 0).toFixed(2)}亿</b></td>
+        </tr>
+      `).join("");
+    }
+  }
+
+  function drawNationalTeamChart() {
+    const nt = D.national_team;
+    const c = document.getElementById("cNtFlow");
+    const tt = document.getElementById("ttNtFlow");
+    const rows = (nt && nt.daily_flow) || [];
+    if (!c || rows.length < 2) return;
+    const p = prepCanvas(c);
+    if (!p) return;
+    const { ctx, w, h } = p;
+    const n = rows.length;
+    const padL = 48, padR = 52, padT = 18, padB = 26;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    const maxAbsF = Math.max(40, ...rows.map(r => Math.abs(r.net_yi))) * 1.18;
+    const cumMin = Math.min(0, ...rows.map(r => r.cum_yi));
+    const cumMax = Math.max(50, ...rows.map(r => r.cum_yi));
+    const cumPad = (cumMax - cumMin) * 0.14;
+    const loC = cumMin - cumPad, hiC = cumMax + cumPad;
+    const slot = pw / n;
+    const bw = Math.max(6, slot * 0.56);
+    const xOf = i => padL + (i + 0.5) * slot;
+    const yF = v => padT + ((maxAbsF - v) / (2 * maxAbsF)) * ph;
+    const yC = v => padT + ((hiC - v) / (hiC - loC)) * ph;
+    const upCol = cssVar("--up"), dnCol = cssVar("--down");
+
+    function render(hi) {
+      ctx.clearRect(0, 0, w, h);
+      const y0 = yF(0);
+      ctx.strokeStyle = "rgba(148,163,184,0.25)"; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(w - padR, y0); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "right";
+      ctx.fillText(`+${Math.round(maxAbsF)}亿`, padL - 5, padT + 8);
+      ctx.fillText("0", padL - 5, y0 + 4);
+      ctx.fillText(`-${Math.round(maxAbsF)}亿`, padL - 5, h - padB);
+      ctx.textAlign = "left"; ctx.fillStyle = "#7dd3fc";
+      ctx.fillText(`${Math.round(hiC)}亿`, w - padR + 5, padT + 8);
+      ctx.fillText(`${Math.round(loC)}亿`, w - padR + 5, h - padB);
+
+      for (let i = 0; i < n; i++) {
+        const v = rows[i].net_yi;
+        const yv = yF(v);
+        ctx.fillStyle = v >= 0 ? upCol : dnCol;
+        ctx.globalAlpha = hi === i ? 0.98 : 0.68;
+        ctx.fillRect(xOf(i) - bw / 2, Math.min(yv, y0), bw, Math.max(1.5, Math.abs(yv - y0)));
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (i === 0) ctx.moveTo(xOf(i), yC(rows[i].cum_yi));
+        else ctx.lineTo(xOf(i), yC(rows[i].cum_yi));
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = "#93a4c4"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "center";
+      const step = Math.max(1, Math.floor(n / 6));
+      for (let i = 0; i < n; i += step) ctx.fillText(rows[i].date.slice(5), xOf(i), h - 8);
+      ctx.fillText(rows[n - 1].date.slice(5), xOf(n - 1), h - 8);
+
+      if (hi !== null) {
+        const hx = xOf(hi);
+        ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, h - padB); ctx.stroke();
+        ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(hx, yC(rows[hi].cum_yi), 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    render(null);
+    if (tt) {
+      c.onmousemove = e => {
+        const rect = c.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const idx = Math.max(0, Math.min(n - 1, Math.floor(((mx - padL) / (rect.width - padL - padR)) * n)));
+        render(idx);
+        const r = rows[idx];
+        tt.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${r.date} <span style="color:#fde68a;font-weight:400;">(${r.method})</span></div>
+          <div>当日估算净买卖：<b>${r.net_yi >= 0 ? '+' : ''}${r.net_yi.toFixed(2)}亿</b></div>
+          <div>累计净流向：<b>${r.cum_yi >= 0 ? '+' : ''}${r.cum_yi.toFixed(2)}亿</b></div>
+          <div>8大ETF总成交：<b>${r.etf_amt_yi.toFixed(1)}亿</b> · 沪深300：<b>${r.hs300_pct >= 0 ? '+' : ''}${r.hs300_pct.toFixed(2)}%</b></div>`;
+        tt.style.display = "block";
+        tt.style.left = Math.max(6, mx + 14 + tt.offsetWidth > rect.width ? mx - tt.offsetWidth - 12 : mx + 12) + "px";
+        tt.style.top = "10px";
+      };
+      c.onmouseleave = () => { tt.style.display = "none"; render(null); };
+    }
+  }
+
   function renderAllVisibleCharts() {
     drawIndexCompare("cOvIdx", "ttOvIdx");
     drawIndexCompare("cBrIdx", "ttBrIdx");
     drawBreadthChart("cOvBreadth", "ttOvBreadth");
     drawBreadthChart("cBrBreadth", "ttBrBreadth");
+    drawIntradayVolChart();
+    drawNationalTeamChart();
     drawQuantCharts();
     drawCbCharts();
     drawShPropCharts();
@@ -1592,6 +1932,9 @@
     localStorage.setItem(LS_COLOR_MODE, usColors ? "1" : "0");
     applyColorMode();
     renderQuantTiming();
+    renderIntradayAndSectorFlow();
+    renderNationalTeam();
+    renderNewsViews();
     renderRumors();
     renderReports();
     renderCB();
@@ -1716,6 +2059,8 @@
   // Init all views
   renderIndicesAndThermo();
   renderQuantTiming();
+  renderIntradayAndSectorFlow();
+  renderNationalTeam();
   populateNewsCategories();
   renderNewsViews();
   renderRumors();

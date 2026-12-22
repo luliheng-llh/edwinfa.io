@@ -436,4 +436,47 @@ body.us-colors .sc-p1 { background: rgba(34,197,94,0.12); color: #86efac; border
 body.us-colors .sc-m1 { background: rgba(239,68,68,0.12); color: #fca5a5; border-color: rgba(239,68,68,0.3); }
 body.us-colors .sc-m2 { background: rgba(239,68,68,0.22); color: #fecaca; border-color: rgba(239,68,68,0.45); }
 
+/* National Team Tracking Panel */
+.nt-banner {
+  background: linear-gradient(135deg, rgba(56,189,248,0.08), var(--panel) 55%);
+  border: 1px solid var(--border-hi); border-left: 5px solid #f59e0b;
+  border-radius: 14px; padding: 16px 18px; margin-bottom: 14px;
+}
+.nt-pos-wrap { margin: 10px 0 12px; }
+.nt-pos-bar { height: 10px; background: var(--panel3); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+.nt-pos-fill { height: 100%; background: linear-gradient(90deg, #0ea5e9, #f59e0b); border-radius: 999px; }
+.nt-tag-surge {
+  display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700;
+  background: rgba(245,158,11,0.18); border: 1px solid rgba(245,158,11,0.45); color: #fde68a;
+}
+.nt-tag-warm {
+  display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+  background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); color: #bae6fd;
+}
+.nt-tag-norm {
+  display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; color: var(--muted);
+  background: rgba(148,163,184,0.1); border: 1px solid rgba(148,163,184,0.2);
+}
+
+/* Intraday 5-min Volume Slot Cards */
+.iv-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 12px; }
+@media (max-width: 820px) { .iv-slots { grid-template-columns: repeat(2, 1fr); } }
+.iv-slot {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px;
+}
+.iv-slot.peak { border-color: rgba(245,158,11,0.65); background: rgba(245,158,11,0.08); }
+.iv-slot .sl-t { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+.iv-slot .sl-v { font-size: 14px; font-weight: 700; margin-top: 3px; }
+.iv-slot .sl-d { font-size: 11px; margin-top: 1px; color: var(--text2); }
+
+/* News Linked-Sector Recent Returns Chips */
+.nc-sec-perf { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 6px; }
+.nc-sp-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  background: rgba(7,11,20,0.52); border: 1px solid rgba(34,48,82,0.9);
+  border-radius: 7px; padding: 4px 9px; font-size: 11.5px; color: var(--text2);
+}
+.nc-sp-chip b.sn { color: #e2e8f0; }
+
+
 

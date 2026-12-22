@@ -24,7 +24,8 @@
       <button class="nav-btn" data-view="reports">最新研报</button>
       <button class="nav-btn" data-view="cb">可转债行情与策略</button>
       <button class="nav-btn" data-view="shprop">上海房地产行情</button>
-      <button class="nav-btn" data-view="breadth">盘面宽度与资金</button>
+      <button class="nav-btn" data-view="breadth">盘面</button>
+      <button class="nav-btn" data-view="national">国家队动向</button>
       <button class="nav-btn" data-view="radar">量化选股雷达</button>
       <button class="nav-btn" data-view="plan">日历与交易计划</button>
     </nav>
@@ -474,97 +475,55 @@
     </div>
   </section>
 
-  <!-- ==================== 视图5：盘面宽度与资金 ==================== -->
+  <!-- ==================== 视图5：盘面 ==================== -->
   <section class="view" id="view-breadth">
-    <div id="qtBanner"></div>
-
-    <div class="grid-12">
-      <div class="col-6">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">📈 40日麦克连震荡指标 (McClellan) &amp; 腾落线 (ADL)</h2>
-              <p class="card-sub">柱状为 McClellan Oscillator（0轴上方宽度扩张、下方收缩）；折线为累计腾落线 ADL（右轴）。</p>
-            </div>
-          </div>
-          <div class="legend">
-            <span><i class="dot" style="background:var(--up)"></i>MCO &gt; 0（扩张）</span>
-            <span><i class="dot" style="background:var(--down)"></i>MCO &lt; 0（收缩）</span>
-            <span><i class="dot" style="background:#38bdf8"></i>ADL 累计腾落线</span>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="cQtMco" height="225"></canvas>
-            <div class="tt" id="ttQtMco"></div>
-          </div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">⏱️ 两市分时成交额与前一日对比（5分钟粒度 · 同花顺iFinD高频）</h2>
+          <p class="card-sub" id="ivSub">对比今日与前一交易日每5分钟成交额及累计成交额斜率，精准定位盘中放量承接/抛压窗口。</p>
         </div>
       </div>
-      <div class="col-6">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">🧭 30日沪深300成分股站上 MA20 / MA60 占比</h2>
-              <p class="card-sub">衡量核心资产真实趋势宽度，20%以下常见超卖拐点，80%以上需警惕短线过热。</p>
-            </div>
-          </div>
-          <div class="legend">
-            <span><i class="dot" style="background:#38bdf8"></i>站上 MA20 占比 (%)</span>
-            <span><i class="dot" style="background:#a78bfa"></i>站上 MA60 占比 (%)</span>
-            <span><i class="dot" style="background:rgba(148,163,184,0.5)"></i>20% 超卖 / 80% 过热</span>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="cQtMaBr" height="225"></canvas>
-            <div class="tt" id="ttQtMaBr"></div>
-          </div>
-        </div>
+      <div id="ivKpis"></div>
+      <div class="legend">
+        <span><i class="dot" style="background:#38bdf8"></i>今日 5分钟成交额 (柱)</span>
+        <span><i class="dot" style="background:rgba(148,163,184,0.45)"></i>昨日 5分钟成交额 (柱)</span>
+        <span><i class="dot" style="background:#f59e0b"></i>今日累计成交额 (右轴实线)</span>
+        <span><i class="dot" style="background:#94a3b8"></i>昨日累计成交额 (右轴虚线)</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="cIntradayVol" height="250"></canvas>
+        <div class="tt" id="ttIntradayVol"></div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head">
         <div>
-          <h2 class="card-title">🧮 13项量化择时因子明细打分卡</h2>
-          <p class="card-sub">每项因子按固定规则评分（-2 至 +2 分，合计满分 ±26 分），折算为 0–100 综合择时得分并叠加过热/超卖保护。</p>
+          <h2 class="card-title">🔥 放量时资金流向板块拆解（申万一级行业 · 较前日成交增量）</h2>
+          <p class="card-sub" id="sfSourceNote">按较前日成交额增量排序，区分“放量上涨承接流入”与“放量下跌派发流出”方向。</p>
         </div>
       </div>
-      <div class="tbl-wrap">
-        <table id="tblQtFactors">
-          <thead>
-            <tr>
-              <th>维度</th>
-              <th>指标名称</th>
-              <th>当前数值</th>
-              <th>状态解读</th>
-              <th>量化打分</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">📐 三大宽基指数核心技术指标矩阵</h2>
-          <p class="card-sub">涵盖均线乖离、动量超买超卖、趋势强弱、布林位置与波动率风险度。</p>
+      <div id="sfSummary" class="qt-summary" style="background:rgba(7,11,20,0.45);border:1px solid rgba(34,48,82,0.85);border-radius:9px;padding:10px 13px;margin-bottom:12px;"></div>
+      <div class="grid-12">
+        <div class="col-6">
+          <div style="font-weight:700;font-size:13px;margin-bottom:7px;color:var(--up);">📈 放量上涨 · 增量资金流入板块</div>
+          <div class="tbl-wrap">
+            <table id="tblSfInflow">
+              <thead><tr><th>行业板块</th><th>涨跌幅</th><th>今日成交额</th><th>较前日增量</th><th>增幅</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
-      </div>
-      <div class="tbl-wrap">
-        <table id="tblQtIndices">
-          <thead>
-            <tr>
-              <th>指数</th>
-              <th>收盘</th>
-              <th>MA20 / BIAS20</th>
-              <th>RSI(14)</th>
-              <th>MACD(状态/柱)</th>
-              <th>KDJ(K/D/J)</th>
-              <th>布林%B / 带宽</th>
-              <th>ATR% / 20日年化波动</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="col-6">
+          <div style="font-weight:700;font-size:13px;margin-bottom:7px;color:var(--down);">📉 放量下跌 · 资金承压流出板块</div>
+          <div class="tbl-wrap">
+            <table id="tblSfOutflow">
+              <thead><tr><th>行业板块</th><th>涨跌幅</th><th>今日成交额</th><th>较前日增量</th><th>增幅</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -657,8 +616,178 @@
     </div>
   </section>
 
+  <!-- ==================== 视图5B：国家队动向 ==================== -->
+  <section class="view" id="view-national">
+    <div id="ntBanner"></div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📊 近16日国家队核心宽基ETF每日估算买卖（亿元）与累计流向</h2>
+          <p class="card-sub">T-1及此前采用同花顺 iFinD 已披露份额变动实测；T日采用异常放量吸筹模型预估，次日T+1早间份额公布后自动校准。</p>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--up)"></i>当日估算净买入 (亿元)</span>
+        <span><i class="dot" style="background:var(--down)"></i>当日估算净卖出 (亿元)</span>
+        <span><i class="dot" style="background:#38bdf8"></i>12月累计净流向 (右轴亿元)</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="cNtFlow" height="245"></canvas>
+        <div class="tt" id="ttNtFlow"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🛡️ 八大核心宽基 ETF 实时量价、份额变动与护盘信号监控</h2>
+          <p class="card-sub">数据来源：同花顺 iFinD（基金日频份额/成交额 + 2026Q2/Q3持有人结构）结合收盘实时快照。</p>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table id="tblNtEtfs">
+          <thead>
+            <tr>
+              <th>ETF 名称 / 代码</th>
+              <th>收盘</th>
+              <th>日涨跌</th>
+              <th>今日成交额</th>
+              <th>量比(vs10日)</th>
+              <th>最新份额(亿份)</th>
+              <th>12月份额变动</th>
+              <th>总规模(亿)</th>
+              <th>估算国家队市值(亿)</th>
+              <th>护盘信号</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🏛️ 国家队直接重仓 A 股 Top 15（2026Q3 同花顺 iFinD 披露 + 实时市值估算）</h2>
+          <p class="card-sub">含中央汇金、证金公司等“国家队”机构重仓流通股；实时市值按最新收盘价动态重估。</p>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table id="tblNtDirect">
+          <thead>
+            <tr>
+              <th>股票</th>
+              <th>行业</th>
+              <th>Q3持股(亿股)</th>
+              <th>占流通股比</th>
+              <th>Q3披露市值(亿)</th>
+              <th>最新价</th>
+              <th>当日涨跌</th>
+              <th>实时估算市值(亿)</th>
+              <th>当日浮盈亏(亿)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== 视图6：量化选股雷达 ==================== -->
   <section class="view" id="view-radar">
+    <div id="qtBanner"></div>
+
+    <div class="grid-12">
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">📈 40日麦克连震荡指标 (McClellan) &amp; 腾落线 (ADL)</h2>
+              <p class="card-sub">柱状为 McClellan Oscillator（0轴上方宽度扩张、下方收缩）；折线为累计腾落线 ADL（右轴）。</p>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--up)"></i>MCO &gt; 0（扩张）</span>
+            <span><i class="dot" style="background:var(--down)"></i>MCO &lt; 0（收缩）</span>
+            <span><i class="dot" style="background:#38bdf8"></i>ADL 累计腾落线</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="cQtMco" height="225"></canvas>
+            <div class="tt" id="ttQtMco"></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">🧭 30日沪深300成分股站上 MA20 / MA60 占比</h2>
+              <p class="card-sub">衡量核心资产真实趋势宽度，20%以下常见超卖拐点，80%以上需警惕短线过热。</p>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:#38bdf8"></i>站上 MA20 占比 (%)</span>
+            <span><i class="dot" style="background:#a78bfa"></i>站上 MA60 占比 (%)</span>
+            <span><i class="dot" style="background:rgba(148,163,184,0.5)"></i>20% 超卖 / 80% 过热</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="cQtMaBr" height="225"></canvas>
+            <div class="tt" id="ttQtMaBr"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🧮 13项量化择时因子明细打分卡</h2>
+          <p class="card-sub">每项因子按固定规则评分（-2 至 +2 分，合计满分 ±26 分），折算为 0–100 综合择时得分并叠加过热/超卖保护。</p>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table id="tblQtFactors">
+          <thead>
+            <tr>
+              <th>维度</th>
+              <th>指标名称</th>
+              <th>当前数值</th>
+              <th>状态解读</th>
+              <th>量化打分</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📐 三大宽基指数核心技术指标矩阵</h2>
+          <p class="card-sub">涵盖均线乖离、动量超买超卖、趋势强弱、布林位置与波动率风险度。</p>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table id="tblQtIndices">
+          <thead>
+            <tr>
+              <th>指数</th>
+              <th>收盘</th>
+              <th>MA20 / BIAS20</th>
+              <th>RSI(14)</th>
+              <th>MACD(状态/柱)</th>
+              <th>KDJ(K/D/J)</th>
+              <th>布林%B / 带宽</th>
+              <th>ATR% / 20日年化波动</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-head">
         <div>

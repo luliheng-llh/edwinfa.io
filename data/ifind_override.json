@@ -341,5 +341,255 @@
       "transmission": "事件落地（财联社） → 影响「非银金融 / 高股息红利、可转债 / 电子制造」基本面或风险偏好 → 引导存量资金高低切换。",
       "watchpoints": "跟踪「非银金融 / 高股息红利、可转债 / 电子制造」龙头股量价承接与后续公告进展。"
     }
+  ],
+  "sector_flow_sw": [
+    {
+      "code": "801010.SL",
+      "name": "农林牧渔",
+      "pct1d": 0.14,
+      "amt_yi": 186.53,
+      "amt_delta_yi": 0.63,
+      "amt_delta_pct": 0.34
+    },
+    {
+      "code": "801030.SL",
+      "name": "基础化工",
+      "pct1d": -0.8,
+      "amt_yi": 517.31,
+      "amt_delta_yi": 5.65,
+      "amt_delta_pct": 1.11
+    },
+    {
+      "code": "801040.SL",
+      "name": "钢铁",
+      "pct1d": -0.7,
+      "amt_yi": 45.94,
+      "amt_delta_yi": -2.1,
+      "amt_delta_pct": -4.38
+    },
+    {
+      "code": "801050.SL",
+      "name": "有色金属",
+      "pct1d": -0.42,
+      "amt_yi": 550.68,
+      "amt_delta_yi": 51.28,
+      "amt_delta_pct": 10.27
+    },
+    {
+      "code": "801080.SL",
+      "name": "电子",
+      "pct1d": -4.22,
+      "amt_yi": 3301.61,
+      "amt_delta_yi": 404.73,
+      "amt_delta_pct": 13.97
+    },
+    {
+      "code": "801110.SL",
+      "name": "家用电器",
+      "pct1d": 0.33,
+      "amt_yi": 273.61,
+      "amt_delta_yi": -11.15,
+      "amt_delta_pct": -3.91
+    },
+    {
+      "code": "801120.SL",
+      "name": "食品饮料",
+      "pct1d": 1.59,
+      "amt_yi": 333.34,
+      "amt_delta_yi": 71.08,
+      "amt_delta_pct": 27.1
+    },
+    {
+      "code": "801130.SL",
+      "name": "纺织服饰",
+      "pct1d": -1.23,
+      "amt_yi": 93.04,
+      "amt_delta_yi": -0.91,
+      "amt_delta_pct": -0.97
+    },
+    {
+      "code": "801140.SL",
+      "name": "轻工制造",
+      "pct1d": -1.48,
+      "amt_yi": 129.88,
+      "amt_delta_yi": -14.76,
+      "amt_delta_pct": -10.2
+    },
+    {
+      "code": "801150.SL",
+      "name": "医药生物",
+      "pct1d": -0.72,
+      "amt_yi": 788.86,
+      "amt_delta_yi": -47.24,
+      "amt_delta_pct": -5.65
+    },
+    {
+      "code": "801160.SL",
+      "name": "公用事业",
+      "pct1d": 0.01,
+      "amt_yi": 269.94,
+      "amt_delta_yi": -57.5,
+      "amt_delta_pct": -17.56
+    },
+    {
+      "code": "801170.SL",
+      "name": "交通运输",
+      "pct1d": 0.76,
+      "amt_yi": 177.42,
+      "amt_delta_yi": -9.5,
+      "amt_delta_pct": -5.08
+    },
+    {
+      "code": "801180.SL",
+      "name": "房地产",
+      "pct1d": -0.59,
+      "amt_yi": 144.78,
+      "amt_delta_yi": 29.5,
+      "amt_delta_pct": 25.59
+    },
+    {
+      "code": "801200.SL",
+      "name": "商贸零售",
+      "pct1d": -0.97,
+      "amt_yi": 117.74,
+      "amt_delta_yi": -9.74,
+      "amt_delta_pct": -7.64
+    },
+    {
+      "code": "801210.SL",
+      "name": "社会服务",
+      "pct1d": -1.38,
+      "amt_yi": 122.2,
+      "amt_delta_yi": -6.35,
+      "amt_delta_pct": -4.94
+    },
+    {
+      "code": "801230.SL",
+      "name": "综合",
+      "pct1d": -2.17,
+      "amt_yi": 14.69,
+      "amt_delta_yi": -0.08,
+      "amt_delta_pct": -0.56
+    },
+    {
+      "code": "801710.SL",
+      "name": "建筑材料",
+      "pct1d": -1.81,
+      "amt_yi": 97.01,
+      "amt_delta_yi": 10.95,
+      "amt_delta_pct": 12.72
+    },
+    {
+      "code": "801720.SL",
+      "name": "建筑装饰",
+      "pct1d": -0.83,
+      "amt_yi": 162.66,
+      "amt_delta_yi": -11.42,
+      "amt_delta_pct": -6.56
+    },
+    {
+      "code": "801730.SL",
+      "name": "电力设备",
+      "pct1d": -1.17,
+      "amt_yi": 895.18,
+      "amt_delta_yi": 34.72,
+      "amt_delta_pct": 4.04
+    },
+    {
+      "code": "801740.SL",
+      "name": "国防军工",
+      "pct1d": -1.05,
+      "amt_yi": 297.49,
+      "amt_delta_yi": -82.73,
+      "amt_delta_pct": -21.76
+    },
+    {
+      "code": "801750.SL",
+      "name": "计算机",
+      "pct1d": -2.07,
+      "amt_yi": 1547.81,
+      "amt_delta_yi": 67.35,
+      "amt_delta_pct": 4.55
+    },
+    {
+      "code": "801760.SL",
+      "name": "传媒",
+      "pct1d": -1.31,
+      "amt_yi": 343.95,
+      "amt_delta_yi": -116.63,
+      "amt_delta_pct": -25.32
+    },
+    {
+      "code": "801770.SL",
+      "name": "通信",
+      "pct1d": -6.35,
+      "amt_yi": 1098.16,
+      "amt_delta_yi": 247.49,
+      "amt_delta_pct": 29.09
+    },
+    {
+      "code": "801780.SL",
+      "name": "银行",
+      "pct1d": 1.44,
+      "amt_yi": 296.03,
+      "amt_delta_yi": 22.38,
+      "amt_delta_pct": 8.18
+    },
+    {
+      "code": "801790.SL",
+      "name": "非银金融",
+      "pct1d": -0.09,
+      "amt_yi": 174.5,
+      "amt_delta_yi": -24.73,
+      "amt_delta_pct": -12.41
+    },
+    {
+      "code": "801880.SL",
+      "name": "汽车",
+      "pct1d": -0.2,
+      "amt_yi": 707.6,
+      "amt_delta_yi": 49.51,
+      "amt_delta_pct": 7.52
+    },
+    {
+      "code": "801890.SL",
+      "name": "机械设备",
+      "pct1d": -1.63,
+      "amt_yi": 1364.48,
+      "amt_delta_yi": 148.27,
+      "amt_delta_pct": 12.19
+    },
+    {
+      "code": "801950.SL",
+      "name": "煤炭",
+      "pct1d": 0.92,
+      "amt_yi": 70.33,
+      "amt_delta_yi": -9.82,
+      "amt_delta_pct": -12.25
+    },
+    {
+      "code": "801960.SL",
+      "name": "石油石化",
+      "pct1d": 0.72,
+      "amt_yi": 85.18,
+      "amt_delta_yi": 1.15,
+      "amt_delta_pct": 1.37
+    },
+    {
+      "code": "801970.SL",
+      "name": "环保",
+      "pct1d": -1.27,
+      "amt_yi": 100.02,
+      "amt_delta_yi": 4.35,
+      "amt_delta_pct": 4.55
+    },
+    {
+      "code": "801980.SL",
+      "name": "美容护理",
+      "pct1d": -1.0,
+      "amt_yi": 26.89,
+      "amt_delta_yi": -2.63,
+      "amt_delta_pct": -8.92
+    }
   ]
 }
