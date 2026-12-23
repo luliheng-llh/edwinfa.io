@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-12-23 16:41:15",
+    "generated_at": "2026-12-23 17:39:32",
     "latest_trade_date": "2026-12-23",
     "prev_trade_date": "2026-12-22",
     "next_trade_date": "2026-12-24",
@@ -2080,24 +2080,24 @@
     },
     {
       "name": "美元指数 (DXY)",
-      "value": "106.36",
-      "delta": "+0.22% (12-24 00:41)",
+      "value": "106.33",
+      "delta": "+0.19% (12-24 01:39)",
       "bias": "bearish",
       "note": "昨收106.13，强美元压制新兴市场风险偏好",
       "source": "新浪财经实时"
     },
     {
       "name": "伦敦现货黄金",
-      "value": "$3,588.36/oz",
-      "delta": "-0.30% (12-24 00:41)",
+      "value": "$3,603.88/oz",
+      "delta": "+0.13% (12-24 01:39)",
       "bias": "neutral",
-      "note": "昨收$3,599.32 · WTI原油 $81.35(-3.54%)",
+      "note": "昨收$3,599.32 · WTI原油 $81.24(-3.67%)",
       "source": "新浪财经实时"
     },
     {
       "name": "纳指 / 费城半导体",
-      "value": "24,839 / 9,644",
-      "delta": "+0.38% / -0.19% (12-23美股)",
+      "value": "24,876 / 9,659",
+      "delta": "+0.52% / -0.03% (12-23美股)",
       "bias": "bullish",
       "note": "纳指昨收24,746 · 隔夜科技映射A股算力/半导体",
       "source": "新浪/iFinD实时",
@@ -2105,8 +2105,8 @@
     },
     {
       "name": "离岸人民币 (USD/CNH)",
-      "value": "6.7111",
-      "delta": "+17pips (12-24 00:41)",
+      "value": "6.7104",
+      "delta": "+10pips (12-24 01:39)",
       "bias": "neutral",
       "note": "昨收6.7094，区间稳态运行",
       "source": "新浪财经实时"
@@ -6922,7 +6922,7 @@
       "mid_prem": 54.03,
       "avg_dblow": 201.36,
       "temperature": 21.52,
-      "redeem_alert_cnt": 3,
+      "redeem_alert_cnt": 2,
       "no_redeem_cnt": 30,
       "csi_cb_close": 418.9,
       "csi_cb_pct": -0.86,
@@ -7335,29 +7335,6 @@
       ]
     },
     "redeem_alerts": [
-      {
-        "code": "127110",
-        "name": "Z核转债",
-        "price": 130.0,
-        "pct1d": null,
-        "stk_code": "sz.003816",
-        "stk_name": "中国广核",
-        "stk_price": 4.65,
-        "stk_pct1d": 0.65,
-        "stk_pct5d": -3.73,
-        "stk_flow5d": -11.96,
-        "conv_val": 129.89,
-        "prem_pct": 0.09,
-        "dblow": 130.09,
-        "rem_size": 0.59,
-        "rem_yrs": 4.54,
-        "maturity": "2031-07-09",
-        "status": "已公告强赎",
-        "count_str": "18/15 | 30",
-        "last_trade_date": "2026-12-23",
-        "redeem_price": 100.19,
-        "redeem_loss_pct": -22.93
-      },
       {
         "code": "113042",
         "name": "上银转债",
