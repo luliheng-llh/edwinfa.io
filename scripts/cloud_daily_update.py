@@ -1343,6 +1343,215 @@ def enrich_news_sector_pulses(news_list: list, sector_flow: dict, hist_groups: d
         item["sector_pulses"] = pulses
 
 
+def fetch_live_macro_strip(ifind_ov: dict, quotes: dict, prev_strip: list, latest_date: str) -> list:
+    """Always refresh the 6-card homepage macro strip (Sina live DXY/XAU/WTI/USDCNH/IXIC/SOX + iFinD EDB CGB10Y/LPR)."""
+    sina_map = {}
+    try:
+        r = requests.get(
+            "https://hq.sinajs.cn/list=DINIW,fx_susdcnh,hf_XAU,hf_CL,gb_ixic,gb_sox",
+            headers={"Referer": "https://finance.sina.com.cn/", "User-Agent": "Mozilla/5.0"},
+            timeout=10,
+        )
+        r.encoding = "gbk"
+        for ln in r.text.splitlines():
+            m = re.match(r'var hq_str_(\w+)="(.*)";', ln.strip())
+            if m and m.group(2):
+                sina_map[m.group(1)] = m.group(2).split(",")
+    except Exception as e:
+        print(f"[WARN] Live macro strip Sina fetch failed: {e}")
+
+    prev_by_name = {x.get("name", ""): x for x in (prev_strip or [])}
+    edb = ifind_ov.get("macro_edb") or {}
+    cgb = edb.get("cgb_10y") or {}
+    lpr = edb.get("lpr") or {}
+
+    def _f(arr, idx, default=0.0):
+        try:
+            return float(arr[idx]) if arr and len(arr) > idx and arr[idx] else default
+        except Exception:
+            return default
+
+    # 1. 10Y CGB yield (iFinD EDB)
+    cgb_val = float(cgb.get("value", 1.5211))
+    cgb_bp = float(cgb.get("delta_bp", 0.0))
+    cgb_dt = str(cgb.get("date", latest_date))[5:]
+    card_cgb = {
+        "name": "10年期中债收益率",
+        "value": f"{cgb_val:.4f}%",
+        "delta": f"{cgb_bp:+.2f}bp ({cgb_dt})",
+        "bias": "neutral",
+        "note": f"前值{float(cgb.get('prev', cgb_val)):.4f}%，低利率支撑红利与核心房产租售比",
+        "source": "同花顺iFinD",
+    }
+
+    # 2. LPR (iFinD EDB)
+    card_lpr = {
+        "name": "LPR (1Y / 5Y以上)",
+        "value": f"{float(lpr.get('lpr1y', 3.00)):.2f}% / {float(lpr.get('lpr5y', 3.50)):.2f}%",
+        "delta": lpr.get("note", "连续19个月不变"),
+        "bias": "neutral",
+        "note": "2026年全年按兵不动，关注2027年择机降准降息空间",
+        "source": "同花顺iFinD",
+    }
+
+    # 3. DXY (Sina live DINIW)
+    dxy_a = sina_map.get("DINIW")
+    if dxy_a and _f(dxy_a, 1) > 0:
+        dxy_now, dxy_prev = _f(dxy_a, 1), _f(dxy_a, 3)
+        dxy_pct = (dxy_now / dxy_prev - 1.0) * 100.0 if dxy_prev > 0 else 0.0
+        dxy_dt = f"{str(dxy_a[10])[5:] if len(dxy_a) > 10 else latest_date[5:]} {str(dxy_a[0])[:5]}"
+        card_dxy = {
+            "name": "美元指数 (DXY)",
+            "value": f"{dxy_now:.2f}",
+            "delta": f"{dxy_pct:+.2f}% ({dxy_dt})",
+            "bias": "bearish" if dxy_now >= 105 else "neutral",
+            "note": f"昨收{dxy_prev:.2f}，强美元压制新兴市场风险偏好" if dxy_now >= 105 else f"昨收{dxy_prev:.2f}，汇率压力边际缓和",
+            "source": "新浪财经实时",
+        }
+    else:
+        card_dxy = prev_by_name.get("美元指数 (DXY)", {"name": "美元指数 (DXY)", "value": "—", "delta": "—", "bias": "neutral", "note": "", "source": "新浪财经"})
+
+    # 4. London Spot Gold (Sina hf_XAU) + WTI Crude (hf_CL)
+    xau_a = sina_map.get("hf_XAU")
+    cl_a = sina_map.get("hf_CL")
+    cl_note = ""
+    if cl_a and _f(cl_a, 0) > 0:
+        cl_now, cl_prev = _f(cl_a, 0), _f(cl_a, 7)
+        cl_pct = (cl_now / cl_prev - 1.0) * 100.0 if cl_prev > 0 else 0.0
+        cl_note = f"WTI原油 ${cl_now:.2f}({cl_pct:+.2f}%)"
+    if xau_a and _f(xau_a, 0) > 0:
+        xau_now, xau_prev = _f(xau_a, 0), _f(xau_a, 7)
+        xau_pct = (xau_now / xau_prev - 1.0) * 100.0 if xau_prev > 0 else 0.0
+        xau_dt = f"{str(xau_a[12])[5:] if len(xau_a) > 12 else latest_date[5:]} {str(xau_a[6])[:5]}"
+        card_xau = {
+            "name": "伦敦现货黄金",
+            "value": f"${xau_now:,.2f}/oz",
+            "delta": f"{xau_pct:+.2f}% ({xau_dt})",
+            "bias": "bullish" if xau_pct >= 0.3 else ("bearish" if xau_pct <= -0.5 else "neutral"),
+            "note": f"昨收${xau_prev:,.2f}" + (f" · {cl_note}" if cl_note else ""),
+            "source": "新浪财经实时",
+        }
+    else:
+        card_xau = prev_by_name.get("伦敦现货黄金", {"name": "伦敦现货黄金", "value": "—", "delta": "—", "bias": "neutral", "note": "", "source": "新浪财经"})
+
+    # 5. Nasdaq / SOX (Sina gb_ixic, gb_sox + Tencent usIXIC fallback)
+    ix_a = sina_map.get("gb_ixic")
+    sox_a = sina_map.get("gb_sox")
+    q_ix = quotes.get("usIXIC") or {}
+    if ix_a and _f(ix_a, 1) > 0:
+        ix_now, ix_pct = _f(ix_a, 1), _f(ix_a, 2)
+        sox_now = _f(sox_a, 1) if sox_a else 0.0
+        sox_pct = _f(sox_a, 2) if sox_a else 0.0
+        us_dt = str(ix_a[25])[:6] if len(ix_a) > 25 and ix_a[25] else latest_date[5:]
+        if "Dec " in us_dt:
+            us_dt = "12-" + us_dt.split()[1].zfill(2)
+        elif "Jan " in us_dt:
+            us_dt = "01-" + us_dt.split()[1].zfill(2)
+        card_us = {
+            "name": "纳指 / 费城半导体",
+            "value": f"{ix_now:,.0f} / {sox_now:,.0f}" if sox_now > 0 else f"{ix_now:,.0f}",
+            "delta": f"{ix_pct:+.2f}% / {sox_pct:+.2f}% ({us_dt}美股)" if sox_now > 0 else f"{ix_pct:+.2f}% ({us_dt}美股)",
+            "bias": "bullish" if ix_pct > 0 else ("bearish" if ix_pct < -0.8 else "neutral"),
+            "note": f"纳指昨收{(_f(ix_a, 26)):,.0f} · 隔夜科技映射A股算力/半导体",
+            "source": "新浪/iFinD实时",
+            "tc_ixic": "usIXIC",
+        }
+    elif q_ix.get("close", 0) > 0:
+        card_us = {
+            "name": "纳指 / 费城半导体",
+            "value": f"{q_ix['close']:,.0f}",
+            "delta": f"{q_ix['pct']:+.2f}% ({str(q_ix.get('date',''))[5:]}美股)",
+            "bias": "bullish" if q_ix["pct"] > 0 else "bearish",
+            "note": "隔夜美股科技风向标",
+            "source": "腾讯实时",
+            "tc_ixic": "usIXIC",
+        }
+    else:
+        card_us = prev_by_name.get("纳指 / 费城半导体", {"name": "纳指 / 费城半导体", "value": "—", "delta": "—", "bias": "neutral", "note": "", "source": "新浪财经"})
+
+    # 6. USD/CNH (Sina fx_susdcnh)
+    cnh_a = sina_map.get("fx_susdcnh")
+    if cnh_a and _f(cnh_a, 1) > 0:
+        cnh_now, cnh_prev = _f(cnh_a, 1), _f(cnh_a, 3)
+        pips = int(round((cnh_now - cnh_prev) * 10000))
+        cnh_dt = f"{str(cnh_a[17])[5:] if len(cnh_a) > 17 else latest_date[5:]} {str(cnh_a[0])[:5]}"
+        card_cnh = {
+            "name": "离岸人民币 (USD/CNH)",
+            "value": f"{cnh_now:.4f}",
+            "delta": f"{pips:+d}pips ({cnh_dt})",
+            "bias": "bullish" if pips <= 0 else "neutral",
+            "note": f"昨收{cnh_prev:.4f}，区间稳态运行",
+            "source": "新浪财经实时",
+        }
+    else:
+        card_cnh = prev_by_name.get("离岸人民币 (USD/CNH)", {"name": "离岸人民币 (USD/CNH)", "value": "—", "delta": "—", "bias": "neutral", "note": "", "source": "新浪财经"})
+
+    return [card_cgb, card_lpr, card_dxy, card_xau, card_us, card_cnh]
+
+
+def refresh_calendar(prev_cal: list, latest_date: str) -> list:
+    """Keep only upcoming/current events (>= latest_date) merged with rolling 2026-2027 schedule."""
+    upcoming_seed = [
+        {"date": "2026-12-23", "day": "周三", "region": "中国/美国", "title": "A股股指/ETF期权12月合约交割 & 美Q3 GDP/11月PCE", "importance": 5, "sectors": ["券商", "沪深300权重", "黄金", "科技"], "trader_watch": "留意交割日尾盘权重波动与晚间美PCE对美元/美债的二次定价。"},
+        {"date": "2026-12-25", "day": "周五", "region": "欧美/香港", "title": "西方圣诞节：欧美及港股主要市场休市", "importance": 3, "sectors": ["港股映射", "北向/离岸汇率"], "trader_watch": "港股与美股休市期间外盘引导减弱，A股回归存量内循环博弈。"},
+        {"date": "2026-12-27", "day": "周日", "region": "中国", "title": "中国 11月规模以上工业企业利润数据公布", "importance": 4, "sectors": ["顺周期", "制造", "煤炭有色", "消费"], "trader_watch": "检验年末盈利修复斜率，支撑红利与核心制造基本面定价。"},
+        {"date": "2026-12-31", "day": "周四", "region": "中国", "title": "中国 12月官方制造业 PMI & A股2026年收官日", "importance": 5, "sectors": ["全市场宽基", "银行", "顺周期"], "trader_watch": "PMI荣枯线验证与公募年末排名战收官，关注节前资金避险与跨年布局。"},
+        {"date": "2027-01-01", "day": "周五", "region": "中国/全球", "title": "元旦假期：A股、港股、美股休市", "importance": 3, "sectors": ["全市场"], "trader_watch": "假期梳理全年复盘与2027年一季度春季躁动主线清单。"},
+        {"date": "2027-01-09", "day": "周六", "region": "中国", "title": "中国 12月 CPI / PPI 物价数据公布（预计）", "importance": 4, "sectors": ["大消费", "化工", "煤炭", "银行"], "trader_watch": "验证内需修复与再通胀弹性，影响国债收益率曲线与顺周期风格。"},
+        {"date": "2027-01-20", "day": "周三", "region": "中国", "title": "2027年1月 LPR（1Y/5Y）报价公布", "importance": 5, "sectors": ["银行", "地产链", "高股息红利", "券商"], "trader_watch": "关注适度宽松货币政策下2027年开年是否迎来降息窗口。"},
+        {"date": "2027-01-27", "day": "周三", "region": "中国", "title": "A股股指期权 / ETF期权 1月合约交割日", "importance": 4, "sectors": ["沪深300权重", "券商"], "trader_watch": "注意交割日基差收敛与尾盘宽基ETF异常放量。"},
+    ]
+    merged = {}
+    for it in (prev_cal or []) + upcoming_seed:
+        dt = str(it.get("date", ""))
+        if dt >= latest_date:
+            key = (dt, str(it.get("title", ""))[:12])
+            merged[key] = it
+    out = sorted(merged.values(), key=lambda x: x["date"])
+    return out[:8]
+
+
+def build_dynamic_trader_plan(latest_date: str, next_td: str, idx_cards: list, thermo: dict,
+                              qt: dict, nt: dict, sf: dict, lv_today: list) -> dict:
+    """Regenerate core trader judgment & checklist dynamically on every run (zero frozen dates)."""
+    dt_cn = f"{int(latest_date[5:7])}月{int(latest_date[8:10])}日"
+    nx_cn = f"{int(next_td[5:7])}月{int(next_td[8:10])}日"
+    sz50 = idx_cards[0] if len(idx_cards) > 0 else {"pct1d": 0}
+    hs300 = idx_cards[1] if len(idx_cards) > 1 else {"pct1d": 0}
+    zz500 = idx_cards[2] if len(idx_cards) > 2 else {"pct1d": 0}
+    amt_w = round(float(thermo.get("amt_yi", 0)) / 10000.0, 2)
+    lv_names = "、".join(x["name"] for x in (lv_today or [])[:4]) or "暂无新增信号，耐心等待"
+    in_names = "、".join(x["name"] for x in (sf.get("inflow_top") or [])[:3]) or "高股息防御"
+    out_names = "、".join(x["name"] for x in (sf.get("outflow_top") or [])[:3]) or "高位题材"
+    nt_sm = (nt or {}).get("summary") or {}
+    nt_flow = float(nt_sm.get("today_est_flow_yi", 0))
+    nt_pos = float(nt_sm.get("est_position_pct", 0))
+    act = qt.get("action", "中性防御")
+    pos = qt.get("position", "35%–50%")
+    qt_sc = qt.get("score", 50)
+    regime = "弱势承压 · 防御低波红利" if qt_sc < 40 else ("温和偏暖 · 结构轮动" if qt_sc >= 55 else "缩量震荡 · 控仓等拐点")
+    return {
+        "regime_title": f"{regime}（{qt_sc}/100）",
+        "position_advice": f"建议总仓位 {pos}（量化择时：{act.split('·')[0].strip()}）",
+        "core_thesis": (
+            f"{dt_cn}收盘盘面：上证50 {sz50['pct1d']:+.2f}%、沪深300 {hs300['pct1d']:+.2f}%、中证500 {zz500['pct1d']:+.2f}%，"
+            f"全A成交 {amt_w:.2f} 万亿，上涨 {thermo.get('up', 0)} 家 / 下跌 {thermo.get('down', 0)} 家，情绪温度计 {thermo.get('score', 0)}/100。"
+            f"放量流入靠前：{in_names}；放量承压：{out_names}。"
+            f"国家队8大核心ETF估算仓位 {nt_pos:.1f}%，当日估算净流向 {nt_flow:+.1f} 亿。"
+            f"备战 {nx_cn} 严格执行仓位纪律，底仓聚焦「低波慢牛·沪深300」信号（{lv_names}）。"
+        ),
+        "checklist": [
+            f"09:00 检查首页宏观条带：隔夜纳指/费半、美元指数、伦敦现货金、WTI原油与离岸人民币最新走势",
+            f"09:20 复核「国家队动向」T+1早间官方ETF份额校准结果及当日稳市信号（当前估算仓位 {nt_pos:.1f}%）",
+            f"09:25 竞价观察低波慢牛·沪深300雷达信号（{lv_names}）开盘承接，严控高开>3%追高",
+            f"09:35 跟踪「盘面」5分钟分时成交额与昨日同期斜率，确认放量方向（当前流入：{in_names}）",
+            f"10:30 巡检「小作文收集」与「新闻情报中心」关联板块涨跌幅，远离高位无基本面微盘博弈",
+            f"14:30 检查持仓是否触发收盘 -8% 硬止损阈值，落实 {pos} 仓位纪律",
+            f"15:05 盘后复核涨跌停溢价、三大宽基量化得分（当前 {qt_sc}/100）及 {nx_cn} 交易计划",
+        ],
+    }
+
+
 def main():
     t0 = time.time()
     prev_desk = json.load(open(DESK_JSON, "r", encoding="utf-8"))
@@ -1366,9 +1575,9 @@ def main():
     bench_path = os.path.join(DATA_DIR, "benchmarks_90d.json")
     bench_data = json.load(open(bench_path, "r", encoding="utf-8"))
 
-    # 1. Fetch live Tencent quotes for major indices + 8 National Team ETFs + all listed stocks
+    # 1. Fetch live Tencent quotes for major indices + CB index + 8 National Team ETFs + all listed stocks
     bench_syms = {"sz50": "sh000016", "hs300": "sh000300", "zz500": "sh000905"}
-    major_tcs = [x[1] for x in MAJOR_INDEX_DEFS] + ["hkHSTECH"]
+    major_tcs = [x[1] for x in MAJOR_INDEX_DEFS] + ["hkHSTECH", "usIXIC", "sh000832"]
     all_tc = list(dict.fromkeys(list(bench_syms.values()) + major_tcs + NT_ETF_SYMS + [to_tc_sym(r[0]) for r in univ_rows]))
     print(f"Fetching Tencent quotes for {len(all_tc)} symbols...")
     quotes = fetch_tencent_batch(all_tc)
@@ -1671,8 +1880,12 @@ def main():
         rp["sector_pulse"] = calc_sector_pulse_map(rp.get("sector_codes", []), hist_groups, name_map, pulse_cache, quotes)
 
     news_updated, rumors_updated = fetch_daily_news_and_rumors(prev_desk.get("news", []), prev_desk.get("rumors", []), name_map, latest_date)
-    # Prioritize direct iFinD news items (strictly validated against the 6 allowed domains)
-    ifind_news_raw = [x for x in ifind_ov.get("ifind_news", []) if is_allowed_direct_url(x.get("source_url", ""))]
+    # Prioritize direct iFinD news items ONLY when recent (>= latest_date - 2d), strictly validated against 6 domains
+    min_ifind_dt = (pd.Timestamp(latest_date) - pd.Timedelta(days=2)).strftime("%Y-%m-%d")
+    ifind_news_raw = [
+        x for x in ifind_ov.get("ifind_news", [])
+        if is_allowed_direct_url(x.get("source_url", "")) and str(x.get("event_date", "")) >= min_ifind_dt
+    ]
     if ifind_news_raw:
         seen_urls = {x.get("source_url", "") for x in ifind_news_raw}
         seen_titles = {re.sub(r"\W+", "", x.get("title", ""))[:20] for x in ifind_news_raw}
@@ -1687,19 +1900,28 @@ def main():
     for rm in rumors_updated:
         rm["sector_pulse"] = calc_sector_pulse_map(rm.get("sector_codes", []), hist_groups, name_map, pulse_cache, quotes)
 
-    # Attach official iFinD Convertible Bond index (000832.CSI) if available
+    # Attach official iFinD Convertible Bond index (000832.CSI) if date matches, else live Tencent sh000832
+    ov_cb = cb_updated.setdefault("overview", {})
     cb_idx = ifind_ov.get("cb_index")
-    if isinstance(cb_idx, dict) and cb_idx.get("close"):
-        ov_cb = cb_updated.setdefault("overview", {})
+    q_cb = quotes.get("sh000832") or {}
+    if isinstance(cb_idx, dict) and cb_idx.get("date") == latest_date and cb_idx.get("close"):
         ov_cb["csi_cb_close"] = cb_idx["close"]
         ov_cb["csi_cb_pct"] = cb_idx.get("pct", 0.0)
         ov_cb["csi_cb_amt_yi"] = cb_idx.get("amt_yi", 0.0)
+    elif q_cb.get("close", 0) > 0:
+        ov_cb["csi_cb_close"] = round(q_cb["close"], 2)
+        ov_cb["csi_cb_pct"] = round(q_cb["pct"], 2)
+        ov_cb["csi_cb_amt_yi"] = round(q_cb["amount"] / 1e8, 2)
 
     sh_prop_path = os.path.join(DATA_DIR, "sh_property.json")
     if os.path.exists(sh_prop_path):
         sh_prop = json.load(open(sh_prop_path, "r", encoding="utf-8"))
     else:
         sh_prop = dict(prev_desk.get("sh_property", {}))
+    sh_prop["updated_at"] = latest_date
+    cgb_edb = (ifind_ov.get("macro_edb") or {}).get("cgb_10y") or {}
+    if cgb_edb.get("value"):
+        sh_prop.setdefault("summary", {})["cgb_10y_hint"] = f"{float(cgb_edb['value']):.2f}%"
     if sh_prop.get("related_stocks"):
         codes = [x["code"] for x in sh_prop["related_stocks"]]
         role_map = {x["code"]: x["role"] for x in sh_prop["related_stocks"]}
@@ -1720,8 +1942,8 @@ def main():
         "data_source_priority": "同花顺 iFinD 优先（行情统计/宏观EDB/指数/资讯） + 公共行情全量补充",
         "ifind_synced_date": ifind_ov.get("date", ""),
     }
-    if ifind_ov.get("macro_strip"):
-        desk_data["macro_strip"] = ifind_ov["macro_strip"]
+    desk_data["macro_strip"] = fetch_live_macro_strip(ifind_ov, quotes, prev_desk.get("macro_strip", []), latest_date)
+    desk_data["calendar"] = refresh_calendar(prev_desk.get("calendar", []), latest_date)
     desk_data["indices"] = idx_cards
     # Build 10-index major quote board (prioritize iFinD values when date matches)
     ifind_mi = {x["code"]: x for x in (ifind_ov.get("major_indices") or [])} if ifind_ov.get("date") == latest_date else {}
@@ -1819,6 +2041,10 @@ def main():
         style_spread=desk_data["style_spread"],
         lowvol_today=lv_hs300_today,
         latest_date=latest_date,
+    )
+    desk_data["trader_plan"] = build_dynamic_trader_plan(
+        latest_date, next_td, idx_cards, desk_data["thermometer"],
+        desk_data["quant_timing"], nt_data, sector_flow, lv_hs300_today,
     )
 
     with open(DESK_JSON, "w", encoding="utf-8") as f:

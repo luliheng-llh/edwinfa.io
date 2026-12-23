@@ -104,7 +104,7 @@
   document.getElementById("headerMeta").textContent =
     `最新收盘：${D.meta.latest_trade_date}（全A ${D.meta.stock_universe_count} 只真实数据） · 备战交易日：${D.meta.next_trade_date}${srcTag}`;
 
-  (function renderMacroStrip() {
+  function renderMacroStrip() {
     const biasColor = { bullish: "c-up", bearish: "c-down", hawkish: "c-neu", neutral: "c-acc" };
     document.getElementById("macroStrip").innerHTML = D.macro_strip.map(m => `
       <div class="macro-item" title="${m.note}（出处：${m.source}）">
@@ -113,7 +113,8 @@
         <div class="m-note">${m.delta} · ${m.note}</div>
       </div>
     `).join("");
-  })();
+  }
+  renderMacroStrip();
 
   // Overview 10-Index Live Major Quote Board
   function renderMajorIndices() {
@@ -215,7 +216,7 @@
   }
 
   // Regime Banner
-  (function renderRegime() {
+  function renderRegime() {
     const p = D.trader_plan;
     const html = `
       <div class="regime-box">
@@ -225,7 +226,8 @@
     `;
     document.getElementById("ovRegime").innerHTML = html;
     document.getElementById("planRegime").innerHTML = html;
-  })();
+  }
+  renderRegime();
 
   // ==================== NEWS (Strict 6 sources, Direct Article URLs, Event Date Primary) ====================
   function getAllNews() {
@@ -2257,7 +2259,7 @@
     try {
       const ts = Date.now();
       const symSet = new Set(["sh000001", "sz399001", "sz399006", "sh000688", "bj899050",
-        "sh000016", "sh000300", "sh000905", "sh000852", "hkHSI", "hkHSTECH",
+        "sh000016", "sh000300", "sh000905", "sh000852", "hkHSI", "hkHSTECH", "usIXIC", "sh000832",
         "sh510300", "sh510310", "sh510330", "sz159919", "sh510050", "sh510500", "sh512100", "sz159915"]);
       ((D.national_team && D.national_team.direct_holdings) || []).forEach(h => symSet.add(toTc(h.code)));
       (D.top_turnover || []).forEach(x => symSet.add(toTc(x.code)));
@@ -2427,10 +2429,33 @@
         }
       }
 
+      // Update live Nasdaq macro card & CB index (000832.CSI)
+      const qIx = quotes["usIXIC"];
+      if (qIx && qIx.close > 0 && D.macro_strip) {
+        const mc = D.macro_strip.find(m => m.tc_ixic === "usIXIC");
+        if (mc) {
+          const oldParts = String(mc.value || "").split("/");
+          const soxPart = oldParts.length > 1 ? ` /${oldParts[1]}` : "";
+          mc.value = `${Math.round(qIx.close).toLocaleString()}${soxPart}`;
+          const dParts = String(mc.delta || "").split("/");
+          const soxDelta = dParts.length > 1 ? ` / ${dParts[1].split("(")[0].trim()}` : "";
+          mc.delta = `${qIx.pct >= 0 ? "+" : ""}${qIx.pct.toFixed(2)}%${soxDelta} (${qIx.date.slice(5)}美股)`;
+        }
+      }
+      const qCb = quotes["sh000832"];
+      if (qCb && qCb.close > 0 && D.convertible_bonds && D.convertible_bonds.overview) {
+        D.convertible_bonds.overview.csi_cb_close = +qCb.close.toFixed(2);
+        D.convertible_bonds.overview.csi_cb_pct = +qCb.pct.toFixed(2);
+        D.convertible_bonds.overview.csi_cb_amt_yi = +qCb.amt_yi.toFixed(2);
+      }
+
+      renderMacroStrip();
+      renderRegime();
       renderMajorIndices();
       renderIndicesAndThermo();
       renderIntradayAndSectorFlow();
       renderNationalTeam();
+      renderCB();
       renderMarketTables();
       renderAllVisibleCharts();
 

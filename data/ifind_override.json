@@ -49,62 +49,12 @@
   "cb_index": {
     "code": "000832.CSI",
     "name": "中证转债",
-    "date": "2026-12-22",
-    "close": 422.52,
-    "pct": -0.67,
-    "amt_yi": 548.02,
+    "date": "2026-12-23",
+    "close": 418.9,
+    "pct": -0.86,
+    "amt_yi": 502.3,
     "source": "同花顺 iFinD"
   },
-  "macro_strip": [
-    {
-      "name": "10年期中债收益率",
-      "value": "1.5207%",
-      "delta": "+0.57bp (12-22)",
-      "bias": "neutral",
-      "note": "前值1.5150%，低利率环境持续支撑红利与核心房产租售比",
-      "source": "同花顺iFinD"
-    },
-    {
-      "name": "LPR (1Y / 5Y以上)",
-      "value": "3.00% / 3.50%",
-      "delta": "连续19个月不变",
-      "bias": "neutral",
-      "note": "2026年全年按兵不动，市场关注2027年择机降准降息空间",
-      "source": "同花顺iFinD"
-    },
-    {
-      "name": "美元指数 (DXY)",
-      "value": "106.18",
-      "delta": "-0.25% (12-21)",
-      "bias": "bearish",
-      "note": "前值106.44，仍处高位区间压制新兴市场风险偏好",
-      "source": "同花顺iFinD"
-    },
-    {
-      "name": "伦敦现货黄金",
-      "value": "$3,643.85/oz",
-      "delta": "-0.09% (12-21)",
-      "bias": "neutral",
-      "note": "前值$3,647.10，高位震荡消化强美元与利率预期",
-      "source": "同花顺iFinD"
-    },
-    {
-      "name": "纳指 / 费城半导体",
-      "value": "25,017 / 10,126",
-      "delta": "+0.52% / -0.67% (12-21)",
-      "bias": "bullish",
-      "note": "美股科技高位韧性较强，半导体指数短线小幅休整",
-      "source": "同花顺iFinD"
-    },
-    {
-      "name": "离岸人民币 (USD/CNH)",
-      "value": "6.7101",
-      "delta": "+14pips (12-21)",
-      "bias": "bullish",
-      "note": "前值6.7087，在强美元背景下保持相对稳态",
-      "source": "同花顺iFinD"
-    }
-  ],
   "ifind_news": [
     {
       "id": "N_IFIND_20261222_1",
@@ -707,5 +657,26 @@
       "sub_close": 3592.58,
       "sub_pct": 1.32
     }
-  ]
+  ],
+  "macro_edb": {
+    "cgb_10y": {
+      "date": "2026-12-23",
+      "value": 1.5211,
+      "prev": 1.5207,
+      "delta_bp": 0.04,
+      "source": "同花顺iFinD"
+    },
+    "lpr": {
+      "date": "2026-12-21",
+      "lpr1y": 3.0,
+      "lpr5y": 3.5,
+      "note": "连续19个月不变",
+      "source": "同花顺iFinD"
+    },
+    "usdcnh_edb": {
+      "date": "2026-12-22",
+      "value": 6.711,
+      "prev": 6.7101
+    }
+  }
 }
