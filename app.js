@@ -12,14 +12,68 @@
   const LS_NOTES = "alphadesk_notes_v1";
   const LS_WATCHLIST = "alphadesk_watchlist_v1";
   const LS_COLOR_MODE = "alphadesk_us_colors";
+  const LS_SIDE_COLLAPSED = "alphadesk_side_collapsed";
 
   let usColors = localStorage.getItem(LS_COLOR_MODE) === "1";
+  let curOvHmMode = "pct";
+  let curBrHmMode = "pct";
   function applyColorMode() {
     document.body.classList.toggle("us-colors", usColors);
     const btn = document.getElementById("btnColorMode");
-    if (btn) btn.textContent = usColors ? "配色：绿涨红跌 (国际)" : "配色：红涨绿跌 (A股)";
+    if (btn) btn.textContent = usColors ? "绿涨红跌" : "红涨绿跌";
   }
   applyColorMode();
+
+  function roundTopRect(ctx, x, y, w, h, r) {
+    if (h <= 0 || w <= 0) return;
+    const rad = Math.min(r, w / 2, h);
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawCrosshair(ctx, x, yTop, yBot) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(186,230,253,0.42)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, yTop);
+    ctx.lineTo(x, yBot);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function biasCellHtml(val) {
+    if (val === null || val === undefined || isNaN(Number(val))) return `<span class="c-muted">—</span>`;
+    const v = Number(val);
+    const intensity = Math.min(0.42, Math.max(0.06, Math.abs(v) / 14 * 0.42));
+    const isUp = v > 0;
+    const upRgb = usColors ? "16,185,129" : "244,63,94";
+    const dnRgb = usColors ? "244,63,94" : "16,185,129";
+    const rgb = isUp ? upRgb : (v < 0 ? dnRgb : "148,163,184");
+    const col = isUp ? "var(--up)" : (v < 0 ? "var(--down)" : "var(--muted)");
+    return `<span class="bias-cell" style="background:rgba(${rgb},${intensity.toFixed(2)});color:${col};">${v > 0 ? "+" : ""}${v.toFixed(2)}%</span>`;
+  }
+
+  function maRegimeTag(label) {
+    if (!label) return "";
+    const cls = label.includes("多头") || label.includes("偏强") ? "ma-bull"
+      : (label.includes("空头") || label.includes("弱势") || label.includes("超卖") ? "ma-bear"
+      : (label.includes("偏热") ? "ma-neu" : "ma-acc"));
+    return `<span class="ma-tag ${cls}">${label}</span>`;
+  }
+
+  function dbarTd(textHtml, val, maxVal, colorKind) {
+    const pct = maxVal > 0 ? Math.min(96, Math.max(4, Math.abs(Number(val || 0)) / maxVal * 96)) : 0;
+    return `<td class="dbar-cell"><div class="dbar-bg ${colorKind}" style="width:${pct.toFixed(1)}%"></div><span class="dbar-val">${textHtml}</span></td>`;
+  }
 
   function cssVar(name) {
     return getComputedStyle(document.body).getPropertyValue(name).trim();
@@ -106,24 +160,97 @@
 
   function renderMacroStrip() {
     const biasColor = { bullish: "c-up", bearish: "c-down", hawkish: "c-neu", neutral: "c-acc" };
-    document.getElementById("macroStrip").innerHTML = D.macro_strip.map(m => `
-      <div class="macro-item" title="${m.note}（出处：${m.source}）">
-        <div class="m-top"><span>${m.name}</span><span>${m.source}</span></div>
-        <div class="m-val ${biasColor[m.bias] || ''}">${m.value}</div>
-        <div class="m-note">${m.delta} · ${m.note}</div>
+    const el = document.getElementById("macroStrip");
+    if (!el) return;
+    el.innerHTML = D.macro_strip.map(m => `
+      <div class="macro-item" title="${m.name}：${m.value} (${m.delta}) · ${m.note}（出处：${m.source}）">
+        <span class="m-name">${m.name}</span>
+        <span class="m-val ${biasColor[m.bias] || ''}">${m.value}</span>
+        <span class="m-delta">${(m.delta || "").split(" ")[0]}</span>
       </div>
     `).join("");
   }
   renderMacroStrip();
 
-  // Overview 10-Index Live Major Quote Board
+  // Overview 3-Column Command Hero
+  function renderCommandHero() {
+    const el = document.getElementById("ovCommandHero");
+    if (!el) return;
+    const th = D.thermometer || {};
+    const sp = D.style_spread || {};
+    const qt = D.quant_timing || {};
+    const nt = (D.national_team && D.national_team.summary) || {};
+    const iv = D.intraday_volume || {};
+    const tot = Math.max(1, (th.up || 0) + (th.flat || 0) + (th.down || 0));
+    const upW = ((th.up || 0) / tot * 100).toFixed(1);
+    const flW = ((th.flat || 0) / tot * 100).toFixed(1);
+    const dnW = ((th.down || 0) / tot * 100).toFixed(1);
+    const tCls = th.score >= 55 ? "c-up" : (th.score < 40 ? "c-down" : "c-neu");
+    const qCls = qt.level === "buy" ? "ch-buy" : (qt.level === "sell" ? "ch-sell" : "");
+    const qScoreCls = qt.score >= 65 ? "c-up" : (qt.score < 40 ? "c-down" : "c-acc");
+    const sDelta = iv.sync_delta_yi !== undefined ? iv.sync_delta_yi : (iv.delta_yi || 0);
+    const sToday = iv.sync_today_yi !== undefined ? iv.sync_today_yi : (th.amt_yi || 0);
+    const ntDay = Number(nt.today_est_flow_yi || 0);
+
+    el.innerHTML = `
+      <div class="ch-card">
+        <div class="ch-top"><span>市场情绪温度计 · ${D.meta.latest_trade_date}</span><span class="gauge-lbl" style="margin:0;">${th.label || ""}</span></div>
+        <div class="ch-main">
+          <div class="ch-score ${tCls}">${th.score || 0}<span style="font-size:13px;color:var(--muted);font-weight:500;"> /100</span></div>
+          <div style="font-size:11.5px;color:var(--text2);text-align:right;">涨 <b class="c-up">${th.up || 0}</b> / 跌 <b class="c-down">${th.down || 0}</b> · 中位 ${fmtPct(th.median_pct || 0)}</div>
+        </div>
+        <div class="breadth-bar"><div class="b-up" style="width:${upW}%"></div><div class="b-flat" style="width:${flW}%"></div><div class="b-down" style="width:${dnW}%"></div></div>
+        <div class="ch-kpis">
+          <div class="ch-k"><div class="ck">全A成交额</div><div class="cv">${Number(th.amt_yi || 0).toFixed(0)}亿</div></div>
+          <div class="ch-k"><div class="ck">涨停 / 跌停</div><div class="cv"><span class="c-up">${th.lu || 0}</span>/<span class="c-down">${th.ld || 0}</span></div></div>
+          <div class="ch-k"><div class="ck">昨涨停溢价</div><div class="cv">${fmtPct(th.yday_lu_prem || 0, 1)}</div></div>
+        </div>
+      </div>
+
+      <div class="ch-card ${qCls}">
+        <div class="ch-top"><span>量化多空择时指令</span><span>基准 ${qt.date || D.meta.latest_trade_date}</span></div>
+        <div class="ch-main">
+          <div class="ch-score ${qScoreCls}">${qt.score ?? "—"}<span style="font-size:13px;color:var(--muted);font-weight:500;"> /100</span></div>
+          <span class="qt-badge" style="font-size:12px;padding:3px 9px;">${qt.action || "中性观察"}</span>
+        </div>
+        <div class="ch-kpis">
+          <div class="ch-k"><div class="ck">建议仓位</div><div class="cv c-acc">${qt.position || "—"}</div></div>
+          <div class="ch-k"><div class="ck">因子净分</div><div class="cv">${qt.total >= 0 ? "+" : ""}${qt.total ?? 0}/${qt.max_abs ?? 26}</div></div>
+          <div class="ch-k"><div class="ck">低波300信号</div><div class="cv c-acc">${(D.radars && D.radars.lowvol_hs300_today ? D.radars.lowvol_hs300_today.length : 0)}只</div></div>
+        </div>
+        <div class="ch-foot">
+          <span>大小盘剪刀差(50-500) 5日 ${fmtPct(sp.d5 || 0, 1)}</span>
+          <button class="ch-link" onclick="document.querySelector('[data-view=radar]').click()">量化详情 →</button>
+        </div>
+      </div>
+
+      <div class="ch-card ch-nt">
+        <div class="ch-top"><span>国家队与量能脉冲</span><span>连板高度 <b class="c-up">${th.max_streak || 1}板</b></span></div>
+        <div class="ch-main">
+          <div class="ch-score c-neu">${nt.est_position_pct !== undefined ? nt.est_position_pct + "%" : "—"}<span style="font-size:11.5px;color:var(--muted);font-weight:500;margin-left:5px;">估算仓位</span></div>
+          <div style="font-size:12px;font-weight:700;">今日 ${ntDay >= 0 ? `<span class="c-up">+${ntDay.toFixed(1)}亿</span>` : `<span class="c-down">${ntDay.toFixed(1)}亿</span>`}</div>
+        </div>
+        <div class="ch-kpis">
+          <div class="ch-k"><div class="ck">两市同期成交</div><div class="cv">${Number(sToday).toFixed(0)}亿</div></div>
+          <div class="ch-k"><div class="ck">较前日增减</div><div class="cv ${sDelta >= 0 ? 'c-up' : 'c-down'}">${sDelta >= 0 ? '+' : ''}${Number(sDelta).toFixed(0)}亿</div></div>
+          <div class="ch-k"><div class="ck">12月累计净流</div><div class="cv">${Number(nt.mtd_est_flow_yi || 0) >= 0 ? '+' : ''}${Number(nt.mtd_est_flow_yi || 0).toFixed(0)}亿</div></div>
+        </div>
+        <div class="ch-foot">
+          <span>最高标：${th.max_streak_name || "首板主导"}</span>
+          <button class="ch-link" onclick="document.querySelector('[data-view=national]').click()">国家队追踪 →</button>
+        </div>
+      </div>
+    `;
+  }
+
+  // Overview 10-Index Live Major Quote Board + 11-Index MA BIAS Matrix
   function renderMajorIndices() {
     const el = document.getElementById("ovMajorIndices");
     if (!el || !D.major_indices || !D.major_indices.length) return;
     const subEl = document.getElementById("ovMajorIdxSub");
     if (subEl) {
       const dt = (D.major_indices[0] && D.major_indices[0].date) || D.meta.latest_trade_date;
-      subEl.textContent = `日期：${dt} · 覆盖A股核心宽基与港股风向标（同花顺iFinD优先，盘中每30秒浏览器直连实时刷新）。`;
+      subEl.textContent = `日期：${dt} · 覆盖A股核心宽基与港股风向标，支持盘中30秒实时直连刷新与11大指数 MA5–120 偏离率矩阵。`;
     }
     el.innerHTML = D.major_indices.map(ix => {
       const p = Number(ix.pct1d || 0);
@@ -134,11 +261,14 @@
       const footRight = ix.amt_yi !== null && ix.amt_yi !== undefined
         ? `额 ${Number(ix.amt_yi).toFixed(0)}亿`
         : `振幅 ${Number(ix.amp_pct || 0).toFixed(2)}%`;
+      const biasLine = (ix.bias20 !== null && ix.bias20 !== undefined)
+        ? `<div class="midx-hk"><span>BIAS20 ${fmtPct(ix.bias20, 2)}</span>${maRegimeTag(ix.ma_regime)}</div>`
+        : "";
       const hkSub = ix.sub_label
         ? `<div class="midx-hk"><span>${ix.sub_label} ${Number(ix.sub_close || 0).toFixed(2)}</span><span>${fmtPct(ix.sub_pct || 0)}</span></div>`
         : "";
       return `
-        <div class="midx-card ${cls}">
+        <div class="midx-card ${cls}" style="cursor:pointer;" title="点击切换查看11大指数均线偏离率矩阵">
           <div class="midx-top"><span>${ix.name}</span><span class="mc">${ix.code}</span></div>
           <div class="midx-main">
             <span class="midx-px ${pxCls}">${Number(ix.close || 0).toFixed(2)}</span>
@@ -152,10 +282,37 @@
             <span>高 ${Number(ix.high || 0).toFixed(1)}</span>
             <span>低 ${Number(ix.low || 0).toFixed(1)}</span>
           </div>
+          ${biasLine}
           ${hkSub}
         </div>
       `;
     }).join("");
+    el.querySelectorAll(".midx-card").forEach(c => {
+      c.onclick = () => {
+        const b = document.querySelector('#ovIdxModeTabs [data-mode="bias"]');
+        if (b) b.click();
+      };
+    });
+
+    const mBody = document.querySelector("#tblIndexMaBias tbody");
+    const mRows = D.index_ma_bias || D.major_indices || [];
+    if (mBody && mRows.length) {
+      mBody.innerHTML = mRows.map(r => `
+        <tr>
+          <td><b>${r.name}</b> <span class="c-muted" style="font-size:11px;">${r.code}</span></td>
+          <td><b>${Number(r.close || 0).toFixed(2)}</b></td>
+          <td>${fmtPct(r.pct1d || 0)}</td>
+          <td>${fmtPct(r.pct5d || 0)}</td>
+          <td>${fmtPct(r.pct20d || 0)}</td>
+          <td>${biasCellHtml(r.bias5)}</td>
+          <td>${biasCellHtml(r.bias10)}</td>
+          <td>${biasCellHtml(r.bias20)}</td>
+          <td>${biasCellHtml(r.bias60)}</td>
+          <td>${biasCellHtml(r.bias120)}</td>
+          <td>${maRegimeTag(r.ma_regime || "—")}</td>
+        </tr>
+      `).join("");
+    }
   }
 
   // Indices & Thermometer
@@ -174,8 +331,10 @@
         </div>
       </div>
     `).join("");
-    document.getElementById("ovIndices").innerHTML = idxHtml;
-    document.getElementById("brIndices").innerHTML = idxHtml;
+    const ovIdxEl = document.getElementById("ovIndices");
+    const brIdxEl = document.getElementById("brIndices");
+    if (ovIdxEl) ovIdxEl.innerHTML = idxHtml;
+    if (brIdxEl) brIdxEl.innerHTML = idxHtml;
 
     const th = D.thermometer;
     const sp = D.style_spread;
@@ -211,8 +370,10 @@
         </div>
       </div>
     `;
-    document.getElementById("ovThermo").innerHTML = thermoHtml;
-    document.getElementById("brThermo").innerHTML = thermoHtml;
+    const ovThEl = document.getElementById("ovThermo");
+    const brThEl = document.getElementById("brThermo");
+    if (ovThEl) ovThEl.innerHTML = thermoHtml;
+    if (brThEl) brThEl.innerHTML = thermoHtml;
   }
 
   // Regime Banner
@@ -605,13 +766,14 @@
       </div>
     `).join("");
 
+    const maxAmtTop = Math.max(1, ...(D.top_turnover || []).map(x => Number(x.amt_yi || 0)));
     document.querySelector("#tblTopTurnover tbody").innerHTML = D.top_turnover.map((s, i) => `
       <tr>
         <td>${i + 1}. <b>${s.name}</b> <span class="c-muted">${s.code}</span> ${s.in_hs300 ? '<span class="tag tag-cat" style="padding:0 5px;font-size:10px;">300</span>' : ''}</td>
         <td>${s.close.toFixed(2)}</td>
         <td>${fmtPct(s.pct)}</td>
         <td>${fmtPct(s.r5, 1)}</td>
-        <td><b>${s.amt_yi.toFixed(1)}亿</b></td>
+        ${dbarTd(`<b>${s.amt_yi.toFixed(1)}亿</b>`, s.amt_yi, maxAmtTop, "acc")}
         <td>${s.turn.toFixed(1)}%</td>
       </tr>
     `).join("");
@@ -620,11 +782,13 @@
       <tr>
         <td>${i + 1}. <b>${s.name}</b> ${s.in_hs300 ? '<span class="tag tag-cat" style="padding:0 4px;font-size:10px;">300</span>' : ''}</td>
         <td>${fmtPct(s.pct)}</td>
-        <td><b>${s.amt_yi.toFixed(1)}亿</b></td>
+        ${dbarTd(`<b>${s.amt_yi.toFixed(1)}亿</b>`, s.amt_yi, maxAmtTop, "acc")}
         <td>${fmtPct(s.r5, 1)}</td>
       </tr>
     `).join("");
 
+    const maxG = Math.max(1, ...(D.hs300_gainers || []).map(x => Math.abs(Number(x.pct || 0))));
+    const maxL = Math.max(1, ...(D.hs300_losers || []).map(x => Math.abs(Number(x.pct || 0))));
     document.querySelector("#tblHS300Heavy tbody").innerHTML = D.hs300_heavy.map(s => `
       <tr>
         <td><b>${s.name}</b> <span class="c-muted">${s.code}</span></td>
@@ -637,20 +801,40 @@
     `).join("");
 
     document.querySelector("#tblHS300Gain tbody").innerHTML = D.hs300_gainers.map(s => `
-      <tr><td><b>${s.name}</b> <span class="c-muted">${s.code}</span></td><td>${s.close.toFixed(2)}</td><td>${fmtPct(s.pct)}</td><td>${s.amt_yi.toFixed(1)}亿</td></tr>
+      <tr><td><b>${s.name}</b> <span class="c-muted">${s.code}</span></td><td>${s.close.toFixed(2)}</td>${dbarTd(fmtPct(s.pct), s.pct, maxG, "up")}<td>${s.amt_yi.toFixed(1)}亿</td></tr>
     `).join("");
     document.querySelector("#tblHS300Loss tbody").innerHTML = D.hs300_losers.map(s => `
-      <tr><td><b>${s.name}</b> <span class="c-muted">${s.code}</span></td><td>${s.close.toFixed(2)}</td><td>${fmtPct(s.pct)}</td><td>${s.amt_yi.toFixed(1)}亿</td></tr>
+      <tr><td><b>${s.name}</b> <span class="c-muted">${s.code}</span></td><td>${s.close.toFixed(2)}</td>${dbarTd(fmtPct(s.pct), s.pct, maxL, "down")}<td>${s.amt_yi.toFixed(1)}亿</td></tr>
     `).join("");
 
+    // Full-width Ladder with Industry & Concepts
+    const themeStrip = document.getElementById("ladderThemeStrip");
+    if (themeStrip) {
+      const cnts = {};
+      (D.ladder || []).forEach(s => {
+        const k = s.industry || "待分类";
+        cnts[k] = (cnts[k] || 0) + 1;
+      });
+      const sorted = Object.entries(cnts).sort((a, b) => b[1] - a[1]);
+      themeStrip.innerHTML = sorted.length
+        ? `<div class="sum-pill">连板总数<b class="c-up">${D.ladder.length}只</b></div>` +
+          sorted.map(([k, v]) => `<div class="sum-pill">${k}<b class="c-acc">${v}只</b></div>`).join("")
+        : `<div class="sum-pill">当日无2连板及以上标的</div>`;
+    }
+    const maxLadAmt = Math.max(1, ...(D.ladder || []).map(x => Number(x.amt_yi || 0)));
     document.querySelector("#tblLadder tbody").innerHTML = D.ladder.length
       ? D.ladder.map(s => `
         <tr>
-          <td><span class="tag tag-bull">${s.streak}连板</span> <b>${s.name}</b> <span class="c-muted">${s.code}</span></td>
-          <td>${s.close.toFixed(2)}</td><td>${fmtPct(s.pct)}</td><td>${s.amt_yi.toFixed(2)}亿</td><td>${s.turn.toFixed(1)}%</td>
+          <td><span class="tag tag-bull">${s.streak}连板</span> <b style="margin-left:4px;">${s.name}</b> <span class="c-muted" style="font-size:11px;">${s.code}</span></td>
+          <td><span class="tag tag-cat">${s.industry || "待分类"}</span></td>
+          <td style="text-align:left;white-space:normal;">${(s.concepts || []).map(c => `<span class="sec-pill" style="cursor:default;margin:1px 3px 1px 0;">${c}</span>`).join("") || `<span class="c-muted">—</span>`}</td>
+          <td>${s.close.toFixed(2)}</td>
+          <td>${fmtPct(s.pct)}</td>
+          ${dbarTd(`<b>${s.amt_yi.toFixed(2)}亿</b>`, s.amt_yi, maxLadAmt, "acc")}
+          <td>${s.turn.toFixed(1)}%</td>
         </tr>
       `).join("")
-      : `<tr><td colspan="5" style="text-align:center;color:var(--muted)">当日无2连板及以上标的</td></tr>`;
+      : `<tr><td colspan="7" style="text-align:center;color:var(--muted)">当日无2连板及以上标的</td></tr>`;
   }
 
   function renderRadars() {
@@ -824,16 +1008,27 @@
       }
       ctx.textAlign = "center";
       for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 6))) ctx.fillText(ds[i].slice(5), xOf(i), h - 7);
-      series.forEach(s => {
+      series.forEach((s, si) => {
         ctx.beginPath();
         s.arr.forEach((v, i) => { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
-        ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = s.color; ctx.lineWidth = si === 1 ? 2.2 : 1.75; ctx.stroke();
+        if (si === 1) {
+          ctx.lineTo(xOf(n - 1), h - padB); ctx.lineTo(xOf(0), h - padB); ctx.closePath();
+          const grad = ctx.createLinearGradient(0, padT, 0, h - padB);
+          grad.addColorStop(0, "rgba(56,189,248,0.18)");
+          grad.addColorStop(1, "rgba(56,189,248,0.0)");
+          ctx.fillStyle = grad; ctx.fill();
+        }
       });
       if (hi !== null && hi >= 0 && hi < n) {
         const hx = xOf(hi);
-        ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, h - padB); ctx.stroke();
-        series.forEach(s => { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(hx, yOf(s.arr[hi]), 3.5, 0, Math.PI * 2); ctx.fill(); });
+        drawCrosshair(ctx, hx, padT, h - padB);
+        series.forEach(s => {
+          ctx.fillStyle = s.color; ctx.globalAlpha = 0.25;
+          ctx.beginPath(); ctx.arc(hx, yOf(s.arr[hi]), 7, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.beginPath(); ctx.arc(hx, yOf(s.arr[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+        });
       }
     }
     render(null);
@@ -888,13 +1083,16 @@
       arr.forEach((d, i) => {
         const x = padL + i * slot + (slot - bw) / 2;
         const y = yAmt(d.amt_yi);
-        ctx.fillStyle = hi === i ? "rgba(56,189,248,0.75)" : "rgba(56,189,248,0.35)";
-        ctx.fillRect(x, y, bw, h - padB - y);
+        ctx.fillStyle = hi === i ? "rgba(56,189,248,0.85)" : "rgba(56,189,248,0.38)";
+        roundTopRect(ctx, x, y, bw, h - padB - y, 3);
         if (i % 4 === 0 || i === n - 1) {
           ctx.fillStyle = "#8ea0c0"; ctx.textAlign = "center";
           ctx.fillText(d.date.slice(5), x + bw / 2, h - 8);
         }
       });
+      if (hi !== null && hi >= 0 && hi < n) {
+        drawCrosshair(ctx, padL + hi * slot + slot / 2, padT, h - padB);
+      }
 
       ctx.beginPath();
       arr.forEach((d, i) => {
@@ -1705,15 +1903,18 @@
       if (sn) sn.textContent = `数据源：${sf.source}（${sf.date}），按较前日成交额增量排序。`;
       const sm = document.getElementById("sfSummary");
       if (sm) sm.textContent = "🧭 " + (sf.surge_summary || "");
-      const renderRows = arr => (arr || []).map(x => `
+      const renderRows = arr => {
+        const maxD = Math.max(1, ...(arr || []).map(x => Math.abs(Number(x.amt_delta_yi || 0))));
+        return (arr || []).map(x => `
         <tr>
           <td style="text-align:left;font-weight:600;">${x.name}</td>
           <td>${fmtPct(x.pct1d)}</td>
           <td>${Number(x.amt_yi).toFixed(1)}亿</td>
-          <td class="${x.amt_delta_yi >= 0 ? 'c-up' : 'c-down'}"><b>${x.amt_delta_yi >= 0 ? '+' : ''}${Number(x.amt_delta_yi).toFixed(1)}亿</b></td>
+          ${dbarTd(`<b class="${x.amt_delta_yi >= 0 ? 'c-up' : 'c-down'}">${x.amt_delta_yi >= 0 ? '+' : ''}${Number(x.amt_delta_yi).toFixed(1)}亿</b>`, x.amt_delta_yi, maxD, x.amt_delta_yi >= 0 ? "up" : "down")}
           <td>${x.amt_delta_pct >= 0 ? '+' : ''}${Number(x.amt_delta_pct).toFixed(1)}%</td>
         </tr>
       `).join("") || `<tr><td colspan="5" class="c-muted">暂无符合条件板块</td></tr>`;
+      };
       const bIn = document.querySelector("#tblSfInflow tbody");
       const bOut = document.querySelector("#tblSfOutflow tbody");
       if (bIn) bIn.innerHTML = renderRows(sf.inflow_top);
@@ -2018,7 +2219,311 @@
     }
   }
 
+  // ==================== SQUARIFIED TREEMAP SECTOR HEATMAP ====================
+  function squarifyLayout(items, x, y, w, h) {
+    if (!items.length || w <= 1 || h <= 1) return [];
+    const total = items.reduce((s, it) => s + it.val, 0) || 1;
+    const scaled = items.map(it => ({ ...it, area: (it.val / total) * w * h }));
+    const rects = [];
+    function worst(row, side) {
+      if (!row.length || side <= 0) return Infinity;
+      const sum = row.reduce((a, b) => a + b.area, 0);
+      const maxA = Math.max(...row.map(b => b.area));
+      const minA = Math.min(...row.map(b => b.area));
+      const s2 = side * side;
+      return Math.max((s2 * maxA) / (sum * sum), (sum * sum) / (s2 * minA));
+    }
+    let rx = x, ry = y, rw = w, rh = h;
+    let idx = 0;
+    while (idx < scaled.length) {
+      const horiz = rw >= rh;
+      const side = Math.min(rw, rh);
+      const row = [scaled[idx++]];
+      while (idx < scaled.length) {
+        const next = scaled[idx];
+        if (worst([...row, next], side) <= worst(row, side)) {
+          row.push(next); idx++;
+        } else break;
+      }
+      const rowSum = row.reduce((a, b) => a + b.area, 0);
+      if (horiz) {
+        const colW = rowSum / rh;
+        let cy = ry;
+        row.forEach(it => {
+          const ch = it.area / colW;
+          rects.push({ x: rx, y: cy, w: colW, h: ch, item: it });
+          cy += ch;
+        });
+        rx += colW; rw -= colW;
+      } else {
+        const rowH = rowSum / rw;
+        let cx = rx;
+        row.forEach(it => {
+          const cw = it.area / rowH;
+          rects.push({ x: cx, y: ry, w: cw, h: rowH, item: it });
+          cx += cw;
+        });
+        ry += rowH; rh -= rowH;
+      }
+    }
+    return rects;
+  }
+
+  function heatBgColor(v, cap) {
+    const t = Math.min(1, Math.abs(v) / cap);
+    const upRgb = usColors ? [16, 165, 115] : [225, 52, 82];
+    const dnRgb = usColors ? [225, 52, 82] : [16, 165, 115];
+    const base = [24, 34, 56];
+    const target = v > 0.01 ? upRgb : (v < -0.01 ? dnRgb : base);
+    const mix = 0.24 + t * 0.62;
+    const r = Math.round(base[0] + (target[0] - base[0]) * mix);
+    const g = Math.round(base[1] + (target[1] - base[1]) * mix);
+    const b = Math.round(base[2] + (target[2] - base[2]) * mix);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function renderSectorHeatmap(containerId, mode) {
+    const el = document.getElementById(containerId);
+    const secs = (D.sector_flow && D.sector_flow.all_sectors) || [];
+    if (!el || !secs.length) return;
+    const W = el.clientWidth;
+    const H = el.clientHeight || 280;
+    if (W < 60) return;
+
+    const prepared = secs
+      .map(s => ({ ...s, val: Math.max(10, Number(s.amt_yi || 0)) }))
+      .sort((a, b) => b.val - a.val);
+    const rects = squarifyLayout(prepared, 0, 0, W, H);
+    const cap = mode === "delta" ? 28 : 3.2;
+
+    el.innerHTML = rects.map((rc, i) => {
+      const s = rc.item;
+      const metric = mode === "delta" ? Number(s.amt_delta_pct || 0) : Number(s.pct1d || 0);
+      const bg = heatBgColor(metric, cap);
+      const showVal = rc.w >= 48 && rc.h >= 34;
+      const showAmt = rc.w >= 76 && rc.h >= 54;
+      const fs = rc.w >= 115 && rc.h >= 72 ? 13 : (rc.w >= 72 ? 11.5 : 10);
+      const mTxt = `${metric >= 0 ? "+" : ""}${metric.toFixed(mode === "delta" ? 1 : 2)}%`;
+      return `<div class="tm-cell" data-idx="${i}" style="left:${rc.x.toFixed(1)}px;top:${rc.y.toFixed(1)}px;width:${rc.w.toFixed(1)}px;height:${rc.h.toFixed(1)}px;background:${bg};">
+        <div class="tm-name" style="font-size:${fs}px;">${rc.w >= 34 ? s.name : ""}</div>
+        ${showVal ? `<div class="tm-val" style="font-size:${Math.max(10, fs - 1.5)}px;">${mTxt}</div>` : ""}
+        ${showAmt ? `<div class="tm-amt">${Number(s.amt_yi).toFixed(0)}亿</div>` : ""}
+      </div>`;
+    }).join("") + `<div class="tm-tt"></div>`;
+
+    const tt = el.querySelector(".tm-tt");
+    el.querySelectorAll(".tm-cell").forEach(cell => {
+      const s = rects[Number(cell.dataset.idx)].item;
+      cell.onmousemove = e => {
+        const er = el.getBoundingClientRect();
+        const mx = e.clientX - er.left;
+        const my = e.clientY - er.top;
+        tt.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${s.name} <span class="c-muted">(${s.code})</span></div>
+          <div>当日涨跌：<b>${fmtPct(s.pct1d)}</b></div>
+          <div>今日成交额：<b>${Number(s.amt_yi).toFixed(1)} 亿</b></div>
+          <div>较前日放量：<b class="${s.amt_delta_yi >= 0 ? 'c-up' : 'c-down'}">${s.amt_delta_yi >= 0 ? '+' : ''}${Number(s.amt_delta_yi).toFixed(1)}亿 (${s.amt_delta_pct >= 0 ? '+' : ''}${Number(s.amt_delta_pct).toFixed(1)}%)</b></div>
+          <div style="color:#7dd3fc;margin-top:3px;font-size:11px;">点击跳转检索「${s.name}」相关新闻 ↗</div>`;
+        tt.style.display = "block";
+        tt.style.left = Math.max(6, mx + 14 + tt.offsetWidth > er.width ? mx - tt.offsetWidth - 12 : mx + 12) + "px";
+        tt.style.top = Math.max(6, my + 14 + tt.offsetHeight > er.height ? my - tt.offsetHeight - 10 : my + 10) + "px";
+      };
+      cell.onmouseleave = () => { tt.style.display = "none"; };
+      cell.onclick = () => {
+        newsState.q = s.name;
+        const nf = document.getElementById("nfSearch");
+        if (nf) nf.value = s.name;
+        switchView("news");
+        renderNewsViews();
+      };
+    });
+  }
+
+  function renderAllHeatmaps() {
+    renderSectorHeatmap("ovHeatmap", curOvHmMode);
+    renderSectorHeatmap("brHeatmap", curBrHmMode);
+  }
+
+  // ==================== UNIVERSAL SORTABLE TABLES ====================
+  function parseSortVal(txt) {
+    const clean = String(txt || "").replace(/[,\s亿万%x°C元年板]/g, "").replace(/^\+/, "");
+    const m = clean.match(/-?\d+(\.\d+)?/);
+    if (m && clean.replace(m[0], "").length <= 3) return { num: true, v: parseFloat(m[0]) };
+    return { num: false, v: String(txt || "").trim() };
+  }
+
+  function initSortableTables() {
+    document.querySelectorAll("table.sortable-tbl").forEach(tbl => {
+      if (tbl.dataset.sortBound) return;
+      tbl.dataset.sortBound = "1";
+      const ths = tbl.querySelectorAll("thead th");
+      ths.forEach((th, colIdx) => {
+        th.classList.add("sortable");
+        th.insertAdjacentHTML("beforeend", `<span class="sort-ico">↕</span>`);
+        th.onclick = () => {
+          const tb = tbl.querySelector("tbody");
+          if (!tb) return;
+          const rows = [...tb.querySelectorAll("tr")];
+          if (rows.length < 2) return;
+          const asc = !th.classList.contains("sort-asc");
+          ths.forEach(t => {
+            t.classList.remove("sort-asc", "sort-desc");
+            const ico = t.querySelector(".sort-ico");
+            if (ico) ico.textContent = "↕";
+          });
+          th.classList.add(asc ? "sort-asc" : "sort-desc");
+          const ico = th.querySelector(".sort-ico");
+          if (ico) ico.textContent = asc ? "▲" : "▼";
+          rows.sort((a, b) => {
+            const ta = a.children[colIdx] ? a.children[colIdx].textContent : "";
+            const tb2 = b.children[colIdx] ? b.children[colIdx].textContent : "";
+            const pa = parseSortVal(ta), pb = parseSortVal(tb2);
+            if (pa.num && pb.num) return asc ? pa.v - pb.v : pb.v - pa.v;
+            return asc ? String(pa.v).localeCompare(String(pb.v), "zh") : String(pb.v).localeCompare(String(pa.v), "zh");
+          });
+          rows.forEach(r => tb.appendChild(r));
+        };
+      });
+    });
+  }
+
+  // ==================== COMMAND PALETTE (Ctrl+K) ====================
+  const VIEW_TITLES = {
+    overview: "全景晨报",
+    plan: "日历与交易计划",
+    breadth: "盘面 · 分时量能与热力图",
+    national: "国家队动向",
+    radar: "量化选股雷达",
+    news: "新闻情报中心",
+    rumors: "小作文收集",
+    reports: "最新研报",
+    cb: "可转债行情与策略",
+    shprop: "上海房地产行情",
+  };
+  let cmdActiveIdx = 0;
+  let cmdCurrentItems = [];
+
+  function buildCmdIndex() {
+    const out = [];
+    Object.entries(VIEW_TITLES).forEach(([id, label]) => {
+      out.push({ grp: "页面直达", title: label, meta: "切换视图", q: `${label} ${id}`, run: () => switchView(id) });
+    });
+    ((D.sector_flow && D.sector_flow.all_sectors) || []).forEach(s => {
+      out.push({
+        grp: "申万行业板块", title: `${s.name}（${s.pct1d >= 0 ? "+" : ""}${Number(s.pct1d).toFixed(2)}%）`,
+        meta: `${Number(s.amt_yi).toFixed(0)}亿`, q: `${s.name} ${s.code} 行业 板块`,
+        run: () => { newsState.q = s.name; const el = document.getElementById("nfSearch"); if (el) el.value = s.name; switchView("news"); renderNewsViews(); }
+      });
+    });
+    const stockSeen = new Set();
+    [D.ladder, D.top_turnover, D.hs300_heavy, (D.national_team && D.national_team.direct_holdings), (D.sh_property && D.sh_property.stock_pulses)].forEach((arr, gi) => {
+      (arr || []).forEach(st => {
+        if (!st || !st.code || stockSeen.has(st.code)) return;
+        stockSeen.add(st.code);
+        const dest = gi === 3 ? "national" : (gi === 4 ? "shprop" : "breadth");
+        out.push({
+          grp: "重点个股", title: `${st.name} ${st.code}${st.industry ? " · " + st.industry : ""}`,
+          meta: st.pct !== undefined ? `${st.pct >= 0 ? "+" : ""}${Number(st.pct).toFixed(2)}%` : (st.pct1d !== undefined ? `${st.pct1d >= 0 ? "+" : ""}${Number(st.pct1d).toFixed(2)}%` : "标的"),
+          q: `${st.name} ${st.code} ${st.industry || ""} ${(st.concepts || []).join(" ")}`,
+          run: () => switchView(dest)
+        });
+      });
+    });
+    (D.news || []).forEach(n => {
+      out.push({
+        grp: "新闻情报", title: n.title, meta: `${n.event_date || ""} · ${n.source_name}`,
+        q: `${n.title} ${n.category || ""} ${(n.sectors || []).join(" ")}`,
+        run: () => { newsState.q = n.title.slice(0, 10); const el = document.getElementById("nfSearch"); if (el) el.value = newsState.q; switchView("news"); renderNewsViews(); }
+      });
+    });
+    ((D.sh_property && D.sh_property.news) || []).forEach(n => {
+      out.push({
+        grp: "房地产新闻", title: n.title, meta: `${n.event_date || ""} · ${n.source_name}`,
+        q: `${n.title} ${n.tag || ""} 房地产 上海 楼市`,
+        run: () => { shNewsQuery = n.title.slice(0, 8); const el = document.getElementById("shNewsSearch"); if (el) el.value = shNewsQuery; switchView("shprop"); renderShPropNews(); }
+      });
+    });
+    (D.rumors || []).forEach(r => {
+      out.push({
+        grp: "小作文收集", title: r.rumor_title, meta: r.sector_name || "",
+        q: `${r.rumor_title} ${r.sector_name || ""}`,
+        run: () => { rumorState.q = r.sector_name || r.rumor_title.slice(0, 8); const el = document.getElementById("rfSearch"); if (el) el.value = rumorState.q; switchView("rumors"); renderRumors(); }
+      });
+    });
+    (D.research_reports || []).forEach(rp => {
+      out.push({
+        grp: "最新研报", title: rp.title, meta: `${rp.broker} · ${rp.pub_date}`,
+        q: `${rp.title} ${rp.broker} ${rp.sector_name}`,
+        run: () => { repState.q = rp.sector_name.split("/")[0].trim(); const el = document.getElementById("rpSearch"); if (el) el.value = repState.q; switchView("reports"); renderReports(); }
+      });
+    });
+    if (D.convertible_bonds) {
+      const cbSeen = new Set();
+      [D.convertible_bonds.pool_dblow, D.convertible_bonds.pool_lowprice, D.convertible_bonds.pool_no_redeem, D.convertible_bonds.pool_discount].forEach(arr => {
+        (arr || []).forEach(b => {
+          if (cbSeen.has(b.code)) return;
+          cbSeen.add(b.code);
+          out.push({
+            grp: "可转债池", title: `${b.name} (${b.code}) · 正股 ${b.stk_name}`,
+            meta: `${Number(b.price).toFixed(1)}元 / 双低${Number(b.dblow).toFixed(1)}`,
+            q: `${b.name} ${b.code} ${b.stk_name} ${b.stk_code} 可转债`,
+            run: () => { cbQuery = b.name; const el = document.getElementById("cbSearch"); if (el) el.value = b.name; switchView("cb"); renderCbPool(); }
+          });
+        });
+      });
+    }
+    return out;
+  }
+
+  let cmdIndexCache = null;
+  function renderCmdResults(q) {
+    if (!cmdIndexCache) cmdIndexCache = buildCmdIndex();
+    const resEl = document.getElementById("cmdResults");
+    if (!resEl) return;
+    const kw = String(q || "").trim().toLowerCase();
+    const hits = kw
+      ? cmdIndexCache.filter(it => it.q.toLowerCase().includes(kw) || it.title.toLowerCase().includes(kw)).slice(0, 28)
+      : cmdIndexCache.slice(0, 14);
+    cmdCurrentItems = hits;
+    cmdActiveIdx = 0;
+    if (!hits.length) {
+      resEl.innerHTML = `<div style="padding:28px;text-align:center;color:var(--muted);">未找到与「${kw}」匹配的内容</div>`;
+      return;
+    }
+    let lastGrp = "";
+    resEl.innerHTML = hits.map((it, i) => {
+      const hdr = it.grp !== lastGrp ? `<div class="cmd-grp">${it.grp}</div>` : "";
+      lastGrp = it.grp;
+      return `${hdr}<div class="cmd-item ${i === 0 ? 'active' : ''}" data-ci="${i}">
+        <div class="ci-left"><span class="ci-title">${it.title}</span></div>
+        <span class="ci-meta">${it.meta}</span>
+      </div>`;
+    }).join("");
+    resEl.querySelectorAll(".cmd-item").forEach(el => {
+      el.onclick = () => {
+        const idx = Number(el.dataset.ci);
+        closeCmd();
+        if (cmdCurrentItems[idx]) cmdCurrentItems[idx].run();
+      };
+    });
+  }
+
+  function openCmd() {
+    const m = document.getElementById("cmdModal");
+    const inp = document.getElementById("cmdInput");
+    if (!m || !inp) return;
+    cmdIndexCache = null;
+    m.classList.add("open");
+    inp.value = "";
+    renderCmdResults("");
+    setTimeout(() => inp.focus(), 20);
+  }
+  function closeCmd() {
+    const m = document.getElementById("cmdModal");
+    if (m) m.classList.remove("open");
+  }
+
   function renderAllVisibleCharts() {
+    renderAllHeatmaps();
     drawIndexCompare("cOvIdx", "ttOvIdx");
     drawIndexCompare("cBrIdx", "ttBrIdx");
     drawBreadthChart("cOvBreadth", "ttOvBreadth");
@@ -2031,22 +2536,128 @@
   }
 
   // ==================== NAVIGATION & MODALS ====================
+  const sidebarEl = document.getElementById("sidebar");
+  const backdropEl = document.getElementById("sideBackdrop");
+  if (sidebarEl && localStorage.getItem(LS_SIDE_COLLAPSED) === "1") {
+    sidebarEl.classList.add("collapsed");
+  }
+  const btnSideToggle = document.getElementById("btnSideToggle");
+  if (btnSideToggle && sidebarEl) {
+    btnSideToggle.onclick = () => {
+      sidebarEl.classList.toggle("collapsed");
+      localStorage.setItem(LS_SIDE_COLLAPSED, sidebarEl.classList.contains("collapsed") ? "1" : "0");
+      setTimeout(renderAllVisibleCharts, 230);
+    };
+  }
+  const btnMob = document.getElementById("btnMobileMenu");
+  if (btnMob && sidebarEl && backdropEl) {
+    btnMob.onclick = () => { sidebarEl.classList.add("mobile-open"); backdropEl.classList.add("open"); };
+    backdropEl.onclick = () => { sidebarEl.classList.remove("mobile-open"); backdropEl.classList.remove("open"); };
+  }
+
   function switchView(vName) {
     document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + vName));
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === vName));
-    setTimeout(renderAllVisibleCharts, 20);
+    const ttl = document.getElementById("activeViewTitle");
+    if (ttl) ttl.textContent = VIEW_TITLES[vName] || "ALPHA DESK";
+    if (sidebarEl && backdropEl) {
+      sidebarEl.classList.remove("mobile-open");
+      backdropEl.classList.remove("open");
+    }
+    setTimeout(renderAllVisibleCharts, 25);
   }
   document.querySelectorAll(".nav-btn").forEach(btn => { btn.onclick = () => switchView(btn.dataset.view); });
-  document.getElementById("btnGoNews").onclick = () => switchView("news");
-  document.getElementById("btnGoRumors").onclick = () => switchView("rumors");
-  document.getElementById("btnGoReports").onclick = () => switchView("reports");
-  document.getElementById("btnGoRadar").onclick = () => switchView("radar");
-  document.getElementById("btnGoCal").onclick = () => switchView("plan");
+  const goMap = {
+    btnGoNews: "news", btnGoRumors: "rumors", btnGoReports: "reports",
+    btnGoRadar: "radar", btnGoCal: "plan", btnGoBreadthHm: "breadth",
+  };
+  Object.entries(goMap).forEach(([id, v]) => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = () => switchView(v);
+  });
+
+  // Overview Major Indices / MA BIAS Matrix toggle
+  document.querySelectorAll("#ovIdxModeTabs .tab-sm").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("#ovIdxModeTabs .tab-sm").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const isBias = btn.dataset.mode === "bias";
+      const cWrap = document.getElementById("ovMajorIndices");
+      const bWrap = document.getElementById("ovMaBiasWrap");
+      if (cWrap) cWrap.style.display = isBias ? "none" : "grid";
+      if (bWrap) bWrap.style.display = isBias ? "block" : "none";
+    };
+  });
+
+  // Heatmap mode toggles
+  document.querySelectorAll("#ovHmTabs .tab-sm").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("#ovHmTabs .tab-sm").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curOvHmMode = btn.dataset.hm || "pct";
+      renderSectorHeatmap("ovHeatmap", curOvHmMode);
+    };
+  });
+  document.querySelectorAll("#brHmTabs .tab-sm").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("#brHmTabs .tab-sm").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curBrHmMode = btn.dataset.hm || "pct";
+      renderSectorHeatmap("brHeatmap", curBrHmMode);
+    };
+  });
+
+  // Ctrl+K Command Palette events
+  const cmdModal = document.getElementById("cmdModal");
+  const cmdInput = document.getElementById("cmdInput");
+  const btnCmdOpen = document.getElementById("btnCmdOpen");
+  if (btnCmdOpen) btnCmdOpen.onclick = openCmd;
+  if (cmdModal) cmdModal.onclick = e => { if (e.target === cmdModal) closeCmd(); };
+  const cmdEscEl = document.querySelector(".cmd-esc");
+  if (cmdEscEl) cmdEscEl.onclick = closeCmd;
+  if (cmdInput) {
+    cmdInput.oninput = e => renderCmdResults(e.target.value);
+    cmdInput.onkeydown = e => {
+      const items = document.querySelectorAll("#cmdResults .cmd-item");
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (!items.length) return;
+        items[cmdActiveIdx]?.classList.remove("active");
+        cmdActiveIdx = (cmdActiveIdx + 1) % items.length;
+        items[cmdActiveIdx]?.classList.add("active");
+        items[cmdActiveIdx]?.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!items.length) return;
+        items[cmdActiveIdx]?.classList.remove("active");
+        cmdActiveIdx = (cmdActiveIdx - 1 + items.length) % items.length;
+        items[cmdActiveIdx]?.classList.add("active");
+        items[cmdActiveIdx]?.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (cmdCurrentItems[cmdActiveIdx]) {
+          const fn = cmdCurrentItems[cmdActiveIdx].run;
+          closeCmd();
+          fn();
+        }
+      }
+    };
+  }
+  window.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (cmdModal && cmdModal.classList.contains("open")) closeCmd();
+      else openCmd();
+    } else if (e.key === "Escape") {
+      closeCmd();
+    }
+  });
 
   document.getElementById("btnColorMode").onclick = () => {
     usColors = !usColors;
     localStorage.setItem(LS_COLOR_MODE, usColors ? "1" : "0");
     applyColorMode();
+    renderCommandHero();
     renderMajorIndices();
     renderQuantTiming();
     renderIntradayAndSectorFlow();
@@ -2056,6 +2667,7 @@
     renderReports();
     renderCB();
     renderShProperty();
+    renderMarketTables();
     renderAllVisibleCharts();
   };
 
@@ -2186,6 +2798,7 @@
   };
 
   // Init all views
+  renderCommandHero();
   renderMajorIndices();
   renderIndicesAndThermo();
   renderQuantTiming();
@@ -2200,6 +2813,7 @@
   renderMarketTables();
   renderRadars();
   renderCalendarAndPlan();
+  initSortableTables();
   renderAllVisibleCharts();
 
   // ==================== BROWSER-SIDE REAL-TIME LIVE ENGINE (JSONP, CORS-FREE) ====================
@@ -2366,6 +2980,22 @@
           ix.sub_close = +quotes[ix.sub_tc].close.toFixed(2);
           ix.sub_pct = +quotes[ix.sub_tc].pct.toFixed(2);
         }
+        [5, 10, 20, 60, 120].forEach(w => {
+          const mv = ix["ma" + w];
+          if (mv && mv > 0 && ix.close > 0) ix["bias" + w] = +((ix.close / mv - 1) * 100).toFixed(2);
+        });
+      });
+      // Sync live close & BIAS% into 11-index MA BIAS matrix
+      (D.index_ma_bias || []).forEach(r => {
+        const q = quotes[r.tc_sym];
+        if (q && q.close > 0) {
+          r.close = +q.close.toFixed(2);
+          r.pct1d = +q.pct.toFixed(2);
+          [5, 10, 20, 60, 120].forEach(w => {
+            const mv = r["ma" + w];
+            if (mv && mv > 0) r["bias" + w] = +((r.close / mv - 1) * 100).toFixed(2);
+          });
+        }
       });
 
       // Update index cards live
@@ -2504,6 +3134,7 @@
       }
 
       renderMacroStrip();
+      renderCommandHero();
       renderRegime();
       renderMajorIndices();
       renderIndicesAndThermo();
@@ -2527,7 +3158,7 @@
       setLivePill("实时连接波动，展示快照", false);
     } finally {
       liveBusy = false;
-      if (btn) { btn.disabled = false; btn.textContent = "⚡ 实时刷新"; }
+      if (btn) { btn.disabled = false; btn.textContent = "实时刷新"; }
     }
   }
 

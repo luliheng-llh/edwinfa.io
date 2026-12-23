@@ -1047,6 +1047,176 @@ MAJOR_INDEX_DEFS = [
     ("HSI.HK", "hkHSI", "恒生指数"),
 ]
 
+
+def resolve_stock_sectors(codes: list) -> dict:
+    """Resolve A-share stock industry & concepts (cache-first, seeded from iFinD get_stock_info).
+    Falls back to Sina corporate info page, then Eastmoney F10 PageAjax, and persists cache."""
+    cache_path = os.path.join(DATA_DIR, "stock_sector_cache.json")
+    cache = json.load(open(cache_path, "r", encoding="utf-8")) if os.path.exists(cache_path) else {}
+    changed = False
+
+    for cd in codes:
+        if cd in cache and cache[cd].get("industry"):
+            continue
+        s6 = cd.split(".")[-1]
+        ind, sub_ind, concepts, src = "", "", [], ""
+        # 1. Sina corporate industry/concepts page
+        try:
+            r = http_get_retry(
+                f"https://vip.stock.finance.sina.com.cn/corp/go.php/vCI_CorpOtherInfo/stockid/{s6}/menu_num/2.phtml",
+                timeout=8, retries=2,
+            )
+            r.encoding = "gb18030"
+            m_ind = re.search(r"所属行业板块.*?<td[^>]*>([^<]{2,30})</td>", r.text, re.S)
+            if m_ind:
+                ind = re.sub(r"\s+", "", html_lib.unescape(m_ind.group(1)))
+                sub_ind = ind
+                src = "新浪财经"
+            m_con = re.search(r"所属概念板块(.*?)</table>", r.text, re.S)
+            if m_con:
+                raw_cs = re.findall(r"<td[^>]*align=\"left\"[^>]*>([^<]{2,18})</td>", m_con.group(1))
+                skip_c = {"融资融券", "深股通", "沪股通", "转融券标的", "MSCI概念", "富时罗素概念", "标普道琼斯", "央国企改革", "预盈预增"}
+                concepts = [c.strip() for c in raw_cs if c.strip() and c.strip() not in skip_c][:3]
+        except Exception:
+            pass
+        # 2. Eastmoney F10 fallback
+        if not ind:
+            try:
+                pfx = "SH" if cd.startswith("sh.") else ("SZ" if cd.startswith("sz.") else "BJ")
+                r = http_get_retry(
+                    f"https://emweb.securities.eastmoney.com/PC_HSF10/CompanySurvey/PageAjax?code={pfx}{s6}",
+                    timeout=8, retries=2,
+                )
+                jb = (r.json().get("jbzl") or [{}])[0]
+                sshy = str(jb.get("INDUSTRY") or jb.get("EM2016") or "").strip()
+                if sshy:
+                    parts = [p.strip() for p in re.split(r"[-—/]", sshy) if p.strip()]
+                    ind = parts[0] if parts else sshy
+                    sub_ind = parts[-1] if len(parts) > 1 else ind
+                    src = "东方财富"
+            except Exception:
+                pass
+        if ind:
+            cache[cd] = {
+                "industry": ind,
+                "sub_industry": sub_ind or ind,
+                "concepts": concepts[:3] if concepts else [sub_ind or ind],
+                "source": src or "公共行情",
+            }
+            changed = True
+
+    if changed:
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=2)
+    return cache
+
+
+def _classify_ma_regime(close: float, ma5, ma10, ma20, ma60, bias20) -> str:
+    if close <= 0 or not ma20:
+        return "数据待补"
+    if bias20 is not None and bias20 <= -7.0:
+        return "超卖远离"
+    if bias20 is not None and bias20 >= 6.5:
+        return "高位偏热"
+    if ma5 and ma10 and ma60 and close > ma5 > ma10 > ma20 > ma60:
+        return "多头排列"
+    if ma5 and ma10 and ma60 and close < ma5 < ma10 < ma20 < ma60:
+        return "空头排列"
+    if ma5 and ma60 and close >= ma20 and close >= ma60:
+        return "震荡偏强"
+    if ma5 and ma60 and close >= ma20 and close < ma60:
+        return "短强中弱"
+    if ma5 and ma60 and close < ma20 and close >= ma60:
+        return "回踩中枢"
+    if bias20 is not None and bias20 < -2.0:
+        return "弱势承压"
+    return "震荡整理"
+
+
+def compute_major_index_ma_bias(major_indices: list, quotes: dict, latest_date: str, ifind_ma_fb: dict | None = None) -> list:
+    """Compute MA5/10/20/60/120 and BIAS% for all 10 major indices + HSTECH (11 total).
+    Attaches MA/BIAS fields directly onto each major_indices entry and returns full 11-row matrix."""
+    targets = [(ix["code"], ix["tc_sym"], ix["name"], ix["close"], ix["pct1d"], ix.get("amt_yi")) for ix in major_indices]
+    hsi = next((ix for ix in major_indices if ix["code"] == "HSI.HK"), None)
+    qh = quotes.get("hkHSTECH") or {}
+    hstech_close = float((hsi or {}).get("sub_close") or qh.get("close") or 0.0)
+    hstech_pct = float((hsi or {}).get("sub_pct") if (hsi or {}).get("sub_pct") is not None else (qh.get("pct") or 0.0))
+    if hstech_close > 0:
+        targets.append(("HSTECH.HK", "hkHSTECH", "恒生科技", hstech_close, hstech_pct, None))
+
+    def fetch_closes(item):
+        code, tc, name, cur_c, cur_p, amt_yi = item
+        try:
+            r = http_get_retry(
+                "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+                params={"param": f"{tc},day,,,140,qfq"}, timeout=10, retries=2,
+            )
+            kd = (r.json().get("data") or {}).get(tc) or {}
+            bars = kd.get("day") or kd.get("qfqday") or []
+            if len(bars) < 20:
+                return code, None
+            dts = [str(b[0]) for b in bars if len(b) >= 3]
+            cs = [float(b[2]) for b in bars if len(b) >= 3]
+            if cur_c > 0:
+                if dts[-1] == latest_date or (tc.startswith("hk") and dts[-1] >= latest_date):
+                    cs[-1] = float(cur_c)
+                elif dts[-1] < latest_date and not tc.startswith("hk"):
+                    dts.append(latest_date)
+                    cs.append(float(cur_c))
+                elif tc.startswith("hk") and abs(cs[-1] - cur_c) / max(cur_c, 1.0) > 0.0001:
+                    cs[-1] = float(cur_c)
+            arr = np.array(cs, dtype=np.float64)
+            out = {"close": round(float(arr[-1]), 2), "pct1d": round(float(cur_p), 2)}
+            out["pct5d"] = round(float((arr[-1] / arr[-6] - 1.0) * 100.0), 2) if len(arr) >= 6 else 0.0
+            out["pct20d"] = round(float((arr[-1] / arr[-21] - 1.0) * 100.0), 2) if len(arr) >= 21 else 0.0
+            for win in (5, 10, 20, 60, 120):
+                if len(arr) >= win:
+                    mv = float(arr[-win:].mean())
+                    out[f"ma{win}"] = round(mv, 2)
+                    out[f"bias{win}"] = round(float((arr[-1] / mv - 1.0) * 100.0), 2)
+                else:
+                    out[f"ma{win}"] = None
+                    out[f"bias{win}"] = None
+            out["ma_regime"] = _classify_ma_regime(
+                float(arr[-1]), out["ma5"], out["ma10"], out["ma20"], out["ma60"], out["bias20"]
+            )
+            return code, out
+        except Exception:
+            return code, None
+
+    res_map = {}
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for code, info in ex.map(fetch_closes, targets):
+            if info:
+                res_map[code] = info
+    if ifind_ma_fb:
+        for code, fb in ifind_ma_fb.items():
+            if code not in res_map and isinstance(fb, dict):
+                res_map[code] = dict(fb)
+
+    fields = ("pct5d", "pct20d", "ma5", "ma10", "ma20", "ma60", "ma120", "bias5", "bias10", "bias20", "bias60", "bias120", "ma_regime")
+    for ix in major_indices:
+        info = res_map.get(ix["code"])
+        if info:
+            for fk in fields:
+                ix[fk] = info[fk]
+
+    matrix = []
+    for code, tc, name, cur_c, cur_p, amt_yi in targets:
+        info = res_map.get(code)
+        if not info:
+            continue
+        row = {
+            "code": code, "tc_sym": tc, "name": name,
+            "close": round(float(cur_c), 2), "pct1d": round(float(cur_p), 2),
+            "amt_yi": amt_yi,
+        }
+        for fk in fields:
+            row[fk] = info[fk]
+        matrix.append(row)
+    print(f"[OK] Computed MA5/10/20/60/120 & BIAS% for {len(matrix)} major indices")
+    return matrix
+
 SECTOR_CODE_MAP = {
     "A股宏观策略": ["sh.601318", "sh.600519", "sh.600036"],
     "非银金融 / 高股息红利": ["sh.600030", "sh.601318", "sh.601088", "sh.601288"],
@@ -1905,6 +2075,12 @@ def main():
                     "amt_yi": round(q["amount"] / 1e8, 2), "turn": round(q["turn"], 2),
                 })
     ladder.sort(key=lambda x: (-x["streak"], -x["amt_yi"]))
+    sec_cache = resolve_stock_sectors([x["code"] for x in ladder[:15]])
+    for item in ladder[:15]:
+        sc = sec_cache.get(item["code"]) or {}
+        item["industry"] = sc.get("industry") or "待分类"
+        item["sub_industry"] = sc.get("sub_industry") or item["industry"]
+        item["concepts"] = list(sc.get("concepts") or [])[:3]
 
     board_names = {"SH_MAIN": "沪市主板", "SZ_MAIN": "深市主板", "CHINEXT": "创业板", "STAR": "科创板", "BSE": "北交所"}
     board_list = [
@@ -2096,7 +2272,9 @@ def main():
             entry["sub_close"] = round(float(iv_m.get("sub_close") if iv_m.get("sub_close") is not None else (qh.get("close") or 0.0)), 2)
             entry["sub_pct"] = round(float(iv_m.get("sub_pct") if iv_m.get("sub_pct") is not None else (qh.get("pct") or 0.0)), 2)
         major_indices.append(entry)
+    index_ma_bias = compute_major_index_ma_bias(major_indices, quotes, latest_date, ifind_ov.get("index_ma_fallback"))
     desk_data["major_indices"] = major_indices
+    desk_data["index_ma_bias"] = index_ma_bias
     desk_data["style_spread"] = {
         "d1": round(idx_cards[0]["pct1d"] - idx_cards[2]["pct1d"], 2),
         "d5": round(idx_cards[0]["pct5d"] - idx_cards[2]["pct5d"], 2),
