@@ -154,10 +154,17 @@ def fetch_tencent_batch(tc_syms: list) -> dict:
                         l = float(p[34])
                         amt = float(p[37]) * 10000.0
                         turn = float(p[38]) if p[38] else 0.0
+                        total_shares = 0.0
+                        if len(p) > 72 and p[72]:
+                            try:
+                                total_shares = float(p[72])
+                            except Exception:
+                                total_shares = 0.0
                         res[sym] = {
                             "name": p[1].strip(), "date": dt,
                             "open": o, "high": h, "low": l, "close": c, "prev": prev,
                             "volume": vol, "amount": amt, "pct": pct, "turn": turn,
+                            "total_shares": total_shares,
                         }
                     except Exception:
                         continue
@@ -460,24 +467,48 @@ def fetch_latest_sina_reports(existing_reports: list, hist_groups: dict, name_ma
 
 
 def extract_event_date(text: str, default_date: str) -> str:
-    """Infer true event occurrence date if text explicitly mentions a specific month/day; else flash date."""
+    """Infer true event occurrence date if text explicitly mentions a recent past month/day; else flash date."""
     yr = default_date[:4]
+    def_ts = pd.Timestamp(default_date)
+    min_ts = def_ts - pd.Timedelta(days=45)
     m = re.search(r"(202\d)年(\d{1,2})月(\d{1,2})日", text)
     if m:
-        return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+        mo, dy = int(m.group(2)), int(m.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            cand = f"{m.group(1)}-{mo:02d}-{dy:02d}"
+            try:
+                ct = pd.Timestamp(cand)
+                if min_ts <= ct <= def_ts:
+                    return cand
+            except Exception:
+                pass
     m2 = re.search(r"(\d{1,2})月(\d{1,2})日", text)
     if m2:
         mo, dy = int(m2.group(1)), int(m2.group(2))
         if 1 <= mo <= 12 and 1 <= dy <= 31:
             cand = f"{yr}-{mo:02d}-{dy:02d}"
-            if cand <= default_date:
-                return cand
+            try:
+                ct = pd.Timestamp(cand)
+                if min_ts <= ct <= def_ts:
+                    return cand
+            except Exception:
+                pass
     return default_date
 
 
 def fetch_daily_news_and_rumors(existing_news: list, existing_rumors: list, name_map: dict, latest_date: str) -> tuple:
     """Always refresh TODAY'S fresh A-share & macro news from Sina 7x24 master stream (direct single-article detail URLs).
     Uses Gemini 2.5 Flash if GEMINI_API_KEY is set; otherwise uses high-precision deterministic trader analyzer."""
+    # Sanitize any legacy item with a future event_date (e.g. "2027-12-21")
+    sanitized_existing = []
+    for n in existing_news:
+        ev = str(n.get("event_date", ""))
+        if ev > latest_date:
+            n = dict(n)
+            rp = str(n.get("report_date", ""))
+            n["event_date"] = rp if (rp and rp <= latest_date) else latest_date
+        sanitized_existing.append(n)
+    existing_news = sanitized_existing
     # Remove old auto-generated stale items older than latest_date - 2 days before merging today's fresh news
     min_fresh_date = (pd.Timestamp(latest_date) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     base_news = [n for n in existing_news if not (str(n.get("id", "")).startswith("N_LIVE_") and n.get("event_date", "") < min_fresh_date)]
@@ -938,18 +969,34 @@ def update_national_team(quotes: dict, bench_data: dict, latest_date: str) -> di
     nt = json.load(open(nt_path, "r", encoding="utf-8"))
     etfs = nt.get("etfs", [])
     hs_pct = float(bench_data["hs300"][-1]["pctChg"]) if bench_data.get("hs300") else 0.0
+    prev_td = str(bench_data["hs300"][-2]["date"]) if len(bench_data.get("hs300", [])) >= 2 else ""
     tot_mv = 0.0
     tot_nt_mv = 0.0
     tot_amt = 0.0
     est_buy_today = 0.0
+    share_delta_flow_prev = 0.0
+    any_share_updated = False
 
     for e in etfs:
         sym = ("sh" if e["code"].endswith(".SH") else "sz") + e["code"][:6]
         q = quotes.get(sym)
+        old_sh = float(e["shares_yi"])
+        prev_px = float(e["close"])
         if q and q["date"] == latest_date and q["close"] > 0:
             e["close"] = round(q["close"], 3)
             e["pct"] = round(q["pct"], 2)
             e["amt_yi"] = round(q["amount"] / 1e8, 2)
+            if q.get("prev", 0) > 0:
+                prev_px = float(q["prev"])
+            # Official ETF total shares from Tencent p[72] (updates each morning after T+1 disclosure)
+            if q.get("total_shares", 0) > 1e8:
+                new_sh = round(q["total_shares"] / 1e8, 2)
+                if abs(new_sh - old_sh) >= 0.01:
+                    d_sh = new_sh - old_sh
+                    e["mtd_share_chg_yi"] = round(float(e.get("mtd_share_chg_yi", 0.0)) + d_sh, 2)
+                    e["shares_yi"] = new_sh
+                    share_delta_flow_prev += d_sh * prev_px * float(e["w_nt"])
+                    any_share_updated = True
         avg10 = float(e.get("avg10_amt_yi") or max(e["amt_yi"], 1.0))
         vr = round(e["amt_yi"] / max(avg10, 0.1), 2)
         e["vol_ratio"] = vr
@@ -966,6 +1013,15 @@ def update_national_team(quotes: dict, bench_data: dict, latest_date: str) -> di
             est_buy_today += direction * (e["amt_yi"] - avg10) * 0.65 * e["w_nt"]
 
     df_rows = nt.get("daily_flow", [])
+    # Auto-calibrate previous trading day row when official ETF share count changed
+    if any_share_updated and prev_td:
+        for r in df_rows:
+            if r["date"] == prev_td and r.get("method") != "份额实测":
+                r["net_yi"] = round(share_delta_flow_prev, 2)
+                r["method"] = "份额实测"
+                r["source"] = "tencent_share_sync"
+                print(f"[INFO] Calibrated National Team {prev_td} flow from published ETF shares: {r['net_yi']:+.2f}亿")
+                break
     existing = next((r for r in df_rows if r["date"] == latest_date), None)
     if existing and existing.get("source") == "iFinD":
         pass  # keep verified iFinD-built row intact
@@ -980,12 +1036,12 @@ def update_national_team(quotes: dict, bench_data: dict, latest_date: str) -> di
             "method": "T日放量估算（T+1早间份额校准）",
             "source": "tencent_est",
         })
-        df_rows.sort(key=lambda x: x["date"])
-        df_rows = df_rows[-25:]
-        cum = 0.0
-        for r in df_rows:
-            cum = round(cum + float(r["net_yi"]), 2)
-            r["cum_yi"] = cum
+    df_rows.sort(key=lambda x: x["date"])
+    df_rows = df_rows[-25:]
+    cum = 0.0
+    for r in df_rows:
+        cum = round(cum + float(r["net_yi"]), 2)
+        r["cum_yi"] = cum
     nt["daily_flow"] = df_rows
 
     # Update live MV for top 15 direct holdings
@@ -1020,23 +1076,80 @@ def update_national_team(quotes: dict, bench_data: dict, latest_date: str) -> di
     return nt
 
 
-def _fetch_sina_5m_vol_map(symbol: str, target_date: str) -> dict:
+def _hhmm_to_slot(hhmm: str) -> int:
+    """Map 'HHMM' (0930..1500) to 48 5-min bucket index (0=09:35..23=11:30, 24=13:05..47=15:00)."""
+    try:
+        h, m = int(hhmm[:2]), int(hhmm[2:4])
+    except Exception:
+        return -1
+    tot = h * 60 + m
+    if tot <= 570:  # 09:30 auction belongs to first bucket 09:35
+        return 0
+    if tot <= 690:  # 09:31..11:30 -> 0..23
+        return min(23, (tot - 571) // 5)
+    if tot < 780:
+        return -1
+    if tot == 780:  # 13:00
+        return 24
+    if tot <= 900:  # 13:01..15:00 -> 24..47
+        return min(47, 24 + (tot - 781) // 5)
+    return 47
+
+
+def _fetch_tencent_5m_amt(code: str, target_date: str) -> tuple:
+    """Fetch exact intraday cumulative turnover (yuan) via Tencent ifzq minute API.
+    Returns (date_str, last_hhmm, list_of_48_slot_bars_in_yi_with_None_for_future)."""
     try:
         r = requests.get(
-            "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData",
-            params={"symbol": symbol, "scale": 5, "ma": "no", "datalen": 140},
+            "https://web.ifzq.gtimg.cn/appstock/app/minute/query",
+            params={"_var": "min_q", "code": code},
             headers={"User-Agent": "Mozilla/5.0"}, timeout=10,
         )
-        if r.status_code != 200:
-            return {}
-        out = {}
-        for it in r.json():
-            day = str(it.get("day", ""))
-            if day.startswith(target_date):
-                out[day.split(" ")[1][:5]] = float(it.get("volume", 0) or 0)
-        return out
+        if r.status_code != 200 or "=" not in r.text:
+            return "", "", []
+        payload = json.loads(r.text.split("=", 1)[1])
+        node = ((payload.get("data") or {}).get(code) or {}).get("data") or {}
+        d_raw = str(node.get("date") or "")
+        d_str = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}" if len(d_raw) >= 8 else ""
+        if target_date and d_str != target_date:
+            return d_str, "", []
+        rows = node.get("data") or []
+        if not rows:
+            return d_str, "", []
+        slot_cum = {}
+        last_hm = ""
+        last_slot = -1
+        for ln in rows:
+            parts = str(ln).split()
+            if len(parts) < 4:
+                continue
+            hm = parts[0]
+            try:
+                cum_yi = float(parts[3]) / 1e8
+            except Exception:
+                continue
+            sl = _hhmm_to_slot(hm)
+            if sl >= 0:
+                slot_cum[sl] = cum_yi
+                if sl > last_slot:
+                    last_slot = sl
+                last_hm = hm
+        if last_slot < 0:
+            return d_str, "", []
+        bars = []
+        prev_cum = 0.0
+        for i in range(48):
+            if i > last_slot:
+                bars.append(None)
+            elif i in slot_cum:
+                val = max(0.0, slot_cum[i] - prev_cum)
+                bars.append(round(val, 2))
+                prev_cum = slot_cum[i]
+            else:
+                bars.append(0.0)
+        return d_str, (f"{last_hm[:2]}:{last_hm[2:4]}" if len(last_hm) == 4 else ""), bars
     except Exception:
-        return {}
+        return "", "", []
 
 
 def update_intraday_volume_and_sector_flow(ifind_ov: dict, hist_groups: dict, name_map: dict, pulse_cache: dict,
@@ -1048,20 +1161,28 @@ def update_intraday_volume_and_sector_flow(ifind_ov: dict, hist_groups: dict, na
     days = iv_hist.setdefault("days", {})
     srcs = iv_hist.setdefault("sources", {})
 
-    if latest_date not in days and times:
-        vsh = _fetch_sina_5m_vol_map("sh000001", latest_date)
-        vsz = _fetch_sina_5m_vol_map("sz399001", latest_date)
-        if len(vsh) >= 40 and len(vsz) >= 40:
-            raw = [vsh.get(t, 0.0) + vsz.get(t, 0.0) * 1.10 for t in times]
-            scale = max(today_amt_yi, 100.0) / max(1.0, sum(raw))
-            days[latest_date] = [round(v * scale, 2) for v in raw]
-            srcs[latest_date] = "sina_vol_scaled"
-            keep = sorted(days.keys())[-5:]
-            iv_hist["days"] = {k: days[k] for k in keep}
-            iv_hist["sources"] = {k: srcs.get(k, "live") for k in keep}
-            with open(iv_path, "w", encoding="utf-8") as f:
-                json.dump(iv_hist, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-            days = iv_hist["days"]
+    # Always refresh latest_date via Tencent exact minute cumulative turnover (works intraday & post-close!)
+    as_of_time = "15:00"
+    is_intraday = False
+    d_sh, hm_sh, b_sh = _fetch_tencent_5m_amt("sh000001", latest_date)
+    d_sz, hm_sz, b_sz = _fetch_tencent_5m_amt("sz399001", latest_date)
+    if b_sh and b_sz and len(b_sh) == 48 and len(b_sz) == 48:
+        merged_bars = []
+        for i in range(48):
+            if b_sh[i] is None and b_sz[i] is None:
+                merged_bars.append(None)
+            else:
+                merged_bars.append(round(float(b_sh[i] or 0.0) + float(b_sz[i] or 0.0), 2))
+        days[latest_date] = merged_bars
+        srcs[latest_date] = "腾讯高频实时"
+        as_of_time = max(hm_sh, hm_sz) or "15:00"
+        is_intraday = any(v is None for v in merged_bars)
+        keep = sorted(days.keys())[-5:]
+        iv_hist["days"] = {k: days[k] for k in keep}
+        iv_hist["sources"] = {k: srcs.get(k, "live") for k in keep}
+        with open(iv_path, "w", encoding="utf-8") as f:
+            json.dump(iv_hist, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        days = iv_hist["days"]
 
     sorted_d = sorted(days.keys())
     td_key = latest_date if latest_date in days else (sorted_d[-1] if sorted_d else latest_date)
@@ -1070,11 +1191,28 @@ def update_intraday_volume_and_sector_flow(ifind_ov: dict, hist_groups: dict, na
     pb = days.get(pv_key, [])
     tcum, pcum = [], []
     ct = cp = 0.0
+    last_idx = -1
     for i in range(len(tb)):
-        ct += float(tb[i])
-        tcum.append(round(ct, 1))
-        cp += float(pb[i]) if i < len(pb) else 0.0
+        if tb[i] is None:
+            tcum.append(None)
+        else:
+            ct += float(tb[i])
+            tcum.append(round(ct, 1))
+            last_idx = i
+        cp += float(pb[i] or 0.0) if i < len(pb) else 0.0
         pcum.append(round(cp, 1))
+
+    is_intraday = any(v is None for v in tb)
+    if not is_intraday and tb:
+        as_of_time = "15:00"
+    elif last_idx >= 0 and last_idx < len(times) and as_of_time == "15:00":
+        as_of_time = times[last_idx]
+
+    sync_today_yi = round(ct, 1)
+    sync_prev_yi = round(pcum[last_idx], 1) if (0 <= last_idx < len(pcum)) else round(cp, 1)
+    sync_delta_yi = round(sync_today_yi - sync_prev_yi, 1)
+    sync_delta_pct = round(sync_delta_yi / max(sync_prev_yi, 1.0) * 100.0, 2)
+    projected_total_yi = round(sum(float(x or 0.0) for x in pb) * (sync_today_yi / max(sync_prev_yi, 1.0)), 1) if (is_intraday and sync_prev_yi > 50) else sync_today_yi
 
     slot_defs = [
         ("09:30–10:00", 0, 6),
@@ -1084,18 +1222,20 @@ def update_intraday_volume_and_sector_flow(ifind_ov: dict, hist_groups: dict, na
     ]
     slots = []
     for lbl, s0, s1 in slot_defs:
-        t_s = round(sum(tb[s0:s1]), 1)
-        p_s = round(sum(pb[s0:s1]), 1)
-        d_s = round(t_s - p_s, 1)
-        dp_s = round(d_s / max(p_s, 1.0) * 100.0, 1)
-        slots.append({"label": lbl, "today_yi": t_s, "prev_yi": p_s, "delta_yi": d_s, "delta_pct": dp_s, "is_peak_surge": False})
+        has_any = any(tb[j] is not None for j in range(s0, min(s1, len(tb))))
+        t_s = round(sum(float(x) for x in tb[s0:s1] if x is not None), 1)
+        p_s_full = round(sum(float(x or 0.0) for x in pb[s0:s1]), 1)
+        p_s_sync = round(sum(float(pb[j] or 0.0) for j in range(s0, min(s1, len(pb))) if j < len(tb) and tb[j] is not None), 1)
+        d_s = round(t_s - p_s_sync, 1) if has_any else 0.0
+        dp_s = round(d_s / max(p_s_sync, 1.0) * 100.0, 1) if has_any else 0.0
+        slots.append({"label": lbl, "today_yi": t_s, "prev_yi": p_s_full, "delta_yi": d_s, "delta_pct": dp_s, "is_peak_surge": False})
     if slots:
         peak = max(slots, key=lambda x: x["delta_pct"])
         if peak["delta_yi"] > 0:
             peak["is_peak_surge"] = True
 
-    t_tot = round(sum(tb), 1)
-    p_tot = round(sum(pb), 1)
+    t_tot = sync_today_yi
+    p_tot = round(sum(float(x or 0.0) for x in pb), 1)
     intraday_volume = {
         "today_date": td_key, "prev_date": pv_key,
         "today_source": srcs.get(td_key, "live"), "prev_source": srcs.get(pv_key, "live"),
@@ -1104,6 +1244,13 @@ def update_intraday_volume_and_sector_flow(ifind_ov: dict, hist_groups: dict, na
         "today_total_yi": t_tot, "prev_total_yi": p_tot,
         "delta_yi": round(t_tot - p_tot, 1),
         "delta_pct": round((t_tot - p_tot) / max(p_tot, 1.0) * 100.0, 2),
+        "is_intraday": is_intraday,
+        "as_of_time": as_of_time,
+        "sync_today_yi": sync_today_yi,
+        "sync_prev_yi": sync_prev_yi,
+        "sync_delta_yi": sync_delta_yi,
+        "sync_delta_pct": sync_delta_pct,
+        "projected_total_yi": projected_total_yi,
         "slots": slots,
     }
 
@@ -1631,6 +1778,18 @@ def main():
         f.write("window.DESK_DATA = ")
         json.dump(desk_data, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         f.write(";\n")
+
+    # Auto-stamp cache-busting query version into index.html so browsers never serve stale 10-min caches
+    idx_html_path = os.path.join(SITE_DIR, "index.html")
+    if os.path.exists(idx_html_path):
+        ver = time.strftime("%Y%m%d%H%M")
+        raw_html = open(idx_html_path, "r", encoding="utf-8").read()
+        raw_html = re.sub(r'(href="styles\.css)(\?v=[^"]*)?(")', rf'\1?v={ver}\3', raw_html)
+        raw_html = re.sub(r'(src="desk_data\.js)(\?v=[^"]*)?(")', rf'\1?v={ver}\3', raw_html)
+        raw_html = re.sub(r'(src="app\.js)(\?v=[^"]*)?(")', rf'\1?v={ver}\3', raw_html)
+        with open(idx_html_path, "w", encoding="utf-8") as f:
+            f.write(raw_html)
+        print(f"[OK] Stamped index.html cache-buster ?v={ver}")
 
     print(f"Cloud daily update complete in {time.time()-t0:.1f}s -> {latest_date} | news={len(news_updated)} | reports={len(reports_merged)} | rumors={len(rumors_updated)}")
 

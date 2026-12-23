@@ -1580,15 +1580,26 @@
     const sf = D.sector_flow;
     if (iv) {
       const subEl = document.getElementById("ivSub");
-      if (subEl) subEl.textContent = `今日 ${iv.today_date}（${iv.today_source}） vs 前一交易日 ${iv.prev_date}（${iv.prev_source}） · 两市5分钟成交额对比。`;
+      const isIntra = !!iv.is_intraday;
+      const asOf = iv.as_of_time || "15:00";
+      if (subEl) {
+        subEl.textContent = isIntra
+          ? `🟢 盘中实时截至 ${asOf}：今日 ${iv.today_date}（${iv.today_source}） vs 前日 ${iv.prev_date} 同期对比。`
+          : `今日 ${iv.today_date}（${iv.today_source}） vs 前一交易日 ${iv.prev_date}（${iv.prev_source}） · 两市5分钟成交额对比。`;
+      }
       const kEl = document.getElementById("ivKpis");
       if (kEl) {
-        const dCls = iv.delta_yi >= 0 ? "c-up" : "c-down";
+        const sToday = iv.sync_today_yi !== undefined ? iv.sync_today_yi : iv.today_total_yi;
+        const sPrev = iv.sync_prev_yi !== undefined ? iv.sync_prev_yi : iv.prev_total_yi;
+        const sDelta = iv.sync_delta_yi !== undefined ? iv.sync_delta_yi : iv.delta_yi;
+        const sDp = iv.sync_delta_pct !== undefined ? iv.sync_delta_pct : iv.delta_pct;
+        const dCls = sDelta >= 0 ? "c-up" : "c-down";
+        const proj = iv.projected_total_yi || sToday;
         kEl.innerHTML = `
           <div class="qt-kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px;">
-            <div class="qt-kpi"><div class="k">今日两市总成交</div><div class="v">${Number(iv.today_total_yi).toFixed(0)}亿</div><div class="s">${iv.today_date}</div></div>
-            <div class="qt-kpi"><div class="k">前日两市总成交</div><div class="v">${Number(iv.prev_total_yi).toFixed(0)}亿</div><div class="s">${iv.prev_date}</div></div>
-            <div class="qt-kpi"><div class="k">较前日增减额</div><div class="v ${dCls}">${iv.delta_yi >= 0 ? '+' : ''}${Number(iv.delta_yi).toFixed(1)}亿</div><div class="s">量能变化率 ${iv.delta_pct >= 0 ? '+' : ''}${Number(iv.delta_pct).toFixed(2)}%</div></div>
+            <div class="qt-kpi"><div class="k">${isIntra ? `截至 ${asOf} 成交` : "今日两市总成交"}</div><div class="v">${Number(sToday).toFixed(0)}亿</div><div class="s">${isIntra ? `预计全天 ${Number(proj).toFixed(0)}亿` : iv.today_date}</div></div>
+            <div class="qt-kpi"><div class="k">${isIntra ? `前日 ${asOf} 同期` : "前日两市总成交"}</div><div class="v">${Number(sPrev).toFixed(0)}亿</div><div class="s">${isIntra ? `前日全天 ${Number(iv.prev_total_yi).toFixed(0)}亿` : iv.prev_date}</div></div>
+            <div class="qt-kpi"><div class="k">${isIntra ? "同期量能增减" : "较前日增减额"}</div><div class="v ${dCls}">${sDelta >= 0 ? '+' : ''}${Number(sDelta).toFixed(1)}亿</div><div class="s">量能变化率 ${sDp >= 0 ? '+' : ''}${Number(sDp).toFixed(2)}%</div></div>
             <div class="qt-kpi"><div class="k">放量最显著时段</div><div class="v c-neu">${(iv.slots || []).find(s => s.is_peak_surge)?.label || "全天均衡"}</div><div class="s">关注该时段资金承接</div></div>
           </div>
           <div class="iv-slots">
@@ -1635,8 +1646,8 @@
     const n = iv.times.length;
     const padL = 44, padR = 52, padT = 18, padB = 26;
     const pw = w - padL - padR, ph = h - padT - padB;
-    const maxBar = Math.max(100, ...iv.today_bar_yi, ...iv.prev_bar_yi) * 1.15;
-    const maxCum = Math.max(1000, ...iv.today_cum_yi, ...iv.prev_cum_yi) * 1.08;
+    const maxBar = Math.max(100, ...iv.today_bar_yi.filter(v => v !== null && v !== undefined), ...iv.prev_bar_yi.filter(v => v !== null && v !== undefined)) * 1.15;
+    const maxCum = Math.max(1000, ...iv.today_cum_yi.filter(v => v !== null && v !== undefined), ...iv.prev_cum_yi.filter(v => v !== null && v !== undefined)) * 1.08;
     const slot = pw / n;
     const bw = Math.max(2, slot * 0.38);
     const xOf = i => padL + (i + 0.5) * slot;
@@ -1657,34 +1668,41 @@
       ctx.fillText(`${Math.round(maxCum)}亿`, w - padR + 5, padT + 8);
       ctx.fillText("0", w - padR + 5, h - padB);
 
-      // Bars: prev (left half) and today (right half)
+      // Bars: prev (left half) and today (right half; skip null future intraday slots)
       for (let i = 0; i < n; i++) {
         const cx = xOf(i);
-        const vp = iv.prev_bar_yi[i] || 0;
-        const vt = iv.today_bar_yi[i] || 0;
-        ctx.fillStyle = hi === i ? "rgba(203,213,225,0.75)" : "rgba(148,163,184,0.36)";
-        ctx.fillRect(cx - bw - 0.5, yB(vp), bw, padT + ph - yB(vp));
-        ctx.fillStyle = hi === i ? "#7dd3fc" : "#38bdf8";
-        ctx.globalAlpha = hi === i ? 0.98 : 0.72;
-        ctx.fillRect(cx + 0.5, yB(vt), bw, padT + ph - yB(vt));
-        ctx.globalAlpha = 1;
+        const vp = iv.prev_bar_yi[i];
+        if (vp !== null && vp !== undefined) {
+          ctx.fillStyle = hi === i ? "rgba(203,213,225,0.75)" : "rgba(148,163,184,0.36)";
+          ctx.fillRect(cx - bw - 0.5, yB(vp), bw, padT + ph - yB(vp));
+        }
+        const vt = iv.today_bar_yi[i];
+        if (vt !== null && vt !== undefined) {
+          ctx.fillStyle = hi === i ? "#7dd3fc" : "#38bdf8";
+          ctx.globalAlpha = hi === i ? 0.98 : 0.72;
+          ctx.fillRect(cx + 0.5, yB(vt), bw, padT + ph - yB(vt));
+          ctx.globalAlpha = 1;
+        }
       }
 
       // Prev cum dashed line
       ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
-        if (i === 0) ctx.moveTo(xOf(i), yC(iv.prev_cum_yi[i]));
-        else ctx.lineTo(xOf(i), yC(iv.prev_cum_yi[i]));
+        if (i === 0) ctx.moveTo(xOf(i), yC(iv.prev_cum_yi[i] || 0));
+        else ctx.lineTo(xOf(i), yC(iv.prev_cum_yi[i] || 0));
       }
       ctx.stroke(); ctx.setLineDash([]);
 
-      // Today cum solid line
+      // Today cum solid line (stop cleanly at latest live bar)
       ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2.2;
       ctx.beginPath();
+      let started = false;
       for (let i = 0; i < n; i++) {
-        if (i === 0) ctx.moveTo(xOf(i), yC(iv.today_cum_yi[i]));
-        else ctx.lineTo(xOf(i), yC(iv.today_cum_yi[i]));
+        const vc = iv.today_cum_yi[i];
+        if (vc === null || vc === undefined) continue;
+        if (!started) { ctx.moveTo(xOf(i), yC(vc)); started = true; }
+        else ctx.lineTo(xOf(i), yC(vc));
       }
       ctx.stroke();
 
@@ -1698,7 +1716,10 @@
         const hx = xOf(hi);
         ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, h - padB); ctx.stroke();
-        ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(hx, yC(iv.today_cum_yi[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+        const hc = iv.today_cum_yi[hi];
+        if (hc !== null && hc !== undefined) {
+          ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(hx, yC(hc), 3.5, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
     render(null);
@@ -1708,11 +1729,20 @@
         const mx = e.clientX - rect.left;
         const idx = Math.max(0, Math.min(n - 1, Math.floor(((mx - padL) / (rect.width - padL - padR)) * n)));
         render(idx);
-        const diff = (iv.today_bar_yi[idx] || 0) - (iv.prev_bar_yi[idx] || 0);
-        const cdiff = (iv.today_cum_yi[idx] || 0) - (iv.prev_cum_yi[idx] || 0);
-        tt.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${iv.times[idx]}（5分钟 Bar）</div>
-          <div>今日单Bar：<b>${iv.today_bar_yi[idx].toFixed(1)}亿</b> · 昨日：<b>${iv.prev_bar_yi[idx].toFixed(1)}亿</b>（${diff >= 0 ? '+' : ''}${diff.toFixed(1)}亿）</div>
-          <div>今日累计：<b>${iv.today_cum_yi[idx].toFixed(0)}亿</b> · 昨日：<b>${iv.prev_cum_yi[idx].toFixed(0)}亿</b>（${cdiff >= 0 ? '+' : ''}${cdiff.toFixed(0)}亿）</div>`;
+        const tbv = iv.today_bar_yi[idx];
+        const tcv = iv.today_cum_yi[idx];
+        const pbv = iv.prev_bar_yi[idx] || 0;
+        const pcv = iv.prev_cum_yi[idx] || 0;
+        if (tbv === null || tbv === undefined) {
+          tt.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${iv.times[idx]}（尚未到达）</div>
+            <div>昨日单Bar：<b>${pbv.toFixed(1)}亿</b> · 昨日累计：<b>${pcv.toFixed(0)}亿</b></div>`;
+        } else {
+          const diff = tbv - pbv;
+          const cdiff = (tcv || 0) - pcv;
+          tt.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${iv.times[idx]}（5分钟 Bar）</div>
+            <div>今日单Bar：<b>${tbv.toFixed(1)}亿</b> · 昨日：<b>${pbv.toFixed(1)}亿</b>（${diff >= 0 ? '+' : ''}${diff.toFixed(1)}亿）</div>
+            <div>今日累计：<b>${(tcv || 0).toFixed(0)}亿</b> · 昨日：<b>${pcv.toFixed(0)}亿</b>（${cdiff >= 0 ? '+' : ''}${cdiff.toFixed(0)}亿）</div>`;
+        }
         tt.style.display = "block";
         tt.style.left = Math.max(6, mx + 14 + tt.offsetWidth > rect.width ? mx - tt.offsetWidth - 12 : mx + 12) + "px";
         tt.style.top = "10px";
@@ -2071,6 +2101,294 @@
   renderRadars();
   renderCalendarAndPlan();
   renderAllVisibleCharts();
+
+  // ==================== BROWSER-SIDE REAL-TIME LIVE ENGINE (JSONP, CORS-FREE) ====================
+  let liveBusy = false;
+  function loadJsonp(url, charset) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        s.remove();
+        reject(new Error("timeout"));
+      }, 8000);
+      s.src = url;
+      if (charset) s.charset = charset;
+      s.async = true;
+      s.onload = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        s.remove();
+        resolve();
+      };
+      s.onerror = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        s.remove();
+        reject(new Error("network"));
+      };
+      document.head.appendChild(s);
+    });
+  }
+
+  function isBeijingTradingTime() {
+    const now = new Date();
+    const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+    const bj = new Date(utc + 8 * 3600000);
+    const day = bj.getDay();
+    if (day === 0 || day === 6) return false;
+    const mins = bj.getHours() * 60 + bj.getMinutes();
+    return (mins >= 565 && mins <= 695) || (mins >= 775 && mins <= 905);
+  }
+
+  function hhmmToSlot(hm) {
+    const h = parseInt(hm.slice(0, 2), 10);
+    const m = parseInt(hm.slice(2, 4), 10);
+    const tot = h * 60 + m;
+    if (tot <= 570) return 0;
+    if (tot <= 690) return Math.min(23, Math.floor((tot - 571) / 5));
+    if (tot < 780) return -1;
+    if (tot === 780) return 24;
+    if (tot <= 900) return Math.min(47, 24 + Math.floor((tot - 781) / 5));
+    return 47;
+  }
+
+  function parseMinNode(node) {
+    const dd = node && node.data;
+    if (!dd || !dd.data || !dd.data.length) return null;
+    const dr = String(dd.date || "");
+    const dStr = dr.length >= 8 ? `${dr.slice(0, 4)}-${dr.slice(4, 6)}-${dr.slice(6, 8)}` : "";
+    const slotCum = {};
+    let lastSlot = -1;
+    let lastHm = "";
+    for (const ln of dd.data) {
+      const p = String(ln).split(/\s+/);
+      if (p.length < 4) continue;
+      const sl = hhmmToSlot(p[0]);
+      const cumYi = Number(p[3]) / 1e8;
+      if (sl >= 0 && isFinite(cumYi)) {
+        slotCum[sl] = cumYi;
+        if (sl > lastSlot) lastSlot = sl;
+        lastHm = p[0];
+      }
+    }
+    if (lastSlot < 0) return null;
+    const bars = [];
+    let prev = 0;
+    for (let i = 0; i < 48; i++) {
+      if (i > lastSlot) bars.push(null);
+      else if (slotCum[i] !== undefined) { bars.push(Math.max(0, +(slotCum[i] - prev).toFixed(2))); prev = slotCum[i]; }
+      else bars.push(0);
+    }
+    return { date: dStr, hm: lastHm.length === 4 ? `${lastHm.slice(0, 2)}:${lastHm.slice(2, 4)}` : "15:00", bars };
+  }
+
+  function toTc(code) {
+    if (!code) return "";
+    if (code.includes(".")) {
+      const [a, b] = code.split(".");
+      if (b === "SH") return "sh" + a;
+      if (b === "SZ") return "sz" + a;
+      return a + b;
+    }
+    return code;
+  }
+
+  function setLivePill(text, isLive) {
+    const el = document.getElementById("liveStatus");
+    if (!el) return;
+    el.className = "live-pill" + (isLive ? " live-on" : "");
+    el.innerHTML = `<span class="live-dot"></span>${text}`;
+  }
+
+  async function refreshLiveMarket(manual) {
+    if (liveBusy) return;
+    liveBusy = true;
+    const btn = document.getElementById("btnLiveRefresh");
+    if (btn && manual) { btn.disabled = true; btn.textContent = "刷新中..."; }
+    try {
+      const ts = Date.now();
+      const symSet = new Set(["sh000001", "sz399001", "sh000016", "sh000300", "sh000905", "sz399006",
+        "sh510300", "sh510310", "sh510330", "sz159919", "sh510050", "sh510500", "sh512100", "sz159915"]);
+      ((D.national_team && D.national_team.direct_holdings) || []).forEach(h => symSet.add(toTc(h.code)));
+      (D.top_turnover || []).forEach(x => symSet.add(toTc(x.code)));
+      (D.hs300_heavy || []).forEach(x => symSet.add(toTc(x.code)));
+      const syms = [...symSet].filter(Boolean);
+
+      await Promise.all([
+        loadJsonp(`https://qt.gtimg.cn/q=${syms.join(",")}&r=${ts}`, "gbk"),
+        loadJsonp(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?_var=min_live_sh&code=sh000001&r=${ts}`),
+        loadJsonp(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?_var=min_live_sz&code=sz399001&r=${ts}`),
+      ]);
+
+      const quotes = {};
+      let latestTs = "";
+      let latestDate = "";
+      for (const s of syms) {
+        const raw = window["v_" + s];
+        if (!raw) continue;
+        const p = String(raw).split("~");
+        if (p.length < 39 || !p[3]) continue;
+        const dtRaw = String(p[30] || "").trim();
+        const dt = dtRaw.length >= 8 ? `${dtRaw.slice(0, 4)}-${dtRaw.slice(4, 6)}-${dtRaw.slice(6, 8)}` : "";
+        const tm = dtRaw.length >= 14 ? `${dtRaw.slice(8, 10)}:${dtRaw.slice(10, 12)}:${dtRaw.slice(12, 14)}` : "";
+        if (dt && tm && `${dt} ${tm}` > latestTs) { latestTs = `${dt} ${tm}`; latestDate = dt; }
+        quotes[s] = {
+          date: dt, time: tm, close: Number(p[3]), prev: Number(p[4]),
+          pct: Number(p[32]), amt_yi: Number(p[37]) / 1e4, turn: Number(p[38] || 0),
+          shares_yi: (p.length > 72 && p[72]) ? Number(p[72]) / 1e8 : 0,
+        };
+      }
+
+      // Update index cards live
+      const idxMap = { "000016.SH": "sh000016", "000300.SH": "sh000300", "000905.SH": "sh000905" };
+      (D.indices || []).forEach(ix => {
+        const q = quotes[idxMap[ix.code]];
+        if (q && q.close > 0) { ix.close = +q.close.toFixed(2); ix.pct1d = +q.pct.toFixed(2); }
+      });
+
+      // Update National Team ETFs & direct holdings live
+      if (D.national_team && D.national_team.etfs) {
+        let totMv = 0, totNtMv = 0, totAmt = 0, estBuy = 0;
+        D.national_team.etfs.forEach(e => {
+          const q = quotes[toTc(e.code)];
+          if (q && q.close > 0) {
+            e.close = +q.close.toFixed(3);
+            e.pct = +q.pct.toFixed(2);
+            e.amt_yi = +q.amt_yi.toFixed(2);
+            if (q.shares_yi > 1) e.shares_yi = +q.shares_yi.toFixed(2);
+          }
+          const avg10 = Math.max(e.avg10_amt_yi || 1, 0.1);
+          e.vol_ratio = +(e.amt_yi / avg10).toFixed(2);
+          e.mv_yi = +(e.shares_yi * e.close).toFixed(1);
+          const ntSh = e.q2_shares_yi * (e.inst_pct / 100) * 0.65 + Math.max(0, e.shares_yi - e.q2_shares_yi) * e.w_nt;
+          e.nt_est_mv_yi = +(ntSh * e.close).toFixed(1);
+          e.status_tag = e.vol_ratio >= 2.0 ? "🔥 放量护盘" : (e.vol_ratio >= 1.3 ? "⚡ 温和放量" : "常态运行");
+          totMv += e.mv_yi; totNtMv += e.nt_est_mv_yi; totAmt += e.amt_yi;
+          if (e.amt_yi > 1.5 * avg10) estBuy += (e.pct > 2 ? -1 : 1) * (e.amt_yi - avg10) * 0.65 * e.w_nt;
+        });
+        const sm = D.national_team.summary;
+        if (sm) {
+          sm.etf_total_mv_yi = +totMv.toFixed(1);
+          sm.nt_etf_est_mv_yi = +totNtMv.toFixed(1);
+          sm.est_position_pct = +Math.min(98, totNtMv / (sm.position_pool_yi || 10000) * 100).toFixed(1);
+          sm.today_est_flow_yi = +estBuy.toFixed(2);
+        }
+        (D.national_team.direct_holdings || []).forEach(h => {
+          const q = quotes[toTc(h.code)];
+          if (q && q.close > 0) {
+            h.close = +q.close.toFixed(2);
+            h.pct1d = +q.pct.toFixed(2);
+            const mv = h.shares_wan * q.close / 10000;
+            h.live_mv_yi = +mv.toFixed(1);
+            h.day_pnl_yi = +(q.pct !== -100 ? mv * (q.pct / (100 + q.pct)) : 0).toFixed(2);
+          }
+        });
+      }
+
+      // Update live top turnover & HS300 heavy
+      [D.top_turnover, D.hs300_heavy].forEach(arr => {
+        (arr || []).forEach(r => {
+          const q = quotes[toTc(r.code)];
+          if (q && q.close > 0) {
+            r.close = +q.close.toFixed(2);
+            r.pct = +q.pct.toFixed(2);
+            r.amt_yi = +q.amt_yi.toFixed(2);
+            if (q.turn) r.turn = +q.turn.toFixed(2);
+          }
+        });
+      });
+
+      // Update live intraday 5-min turnover curve
+      const shM = window.min_live_sh && window.min_live_sh.data && parseMinNode(window.min_live_sh.data.sh000001);
+      const szM = window.min_live_sz && window.min_live_sz.data && parseMinNode(window.min_live_sz.data.sz399001);
+      if (shM && szM && shM.date && D.intraday_volume) {
+        const iv = D.intraday_volume;
+        if (shM.date > iv.today_date) {
+          iv.prev_date = iv.today_date;
+          iv.prev_bar_yi = iv.today_bar_yi.map(v => v === null ? 0 : v);
+          iv.prev_source = iv.today_source;
+          iv.prev_total_yi = +iv.prev_bar_yi.reduce((a, b) => a + b, 0).toFixed(1);
+          iv.today_date = shM.date;
+        }
+        if (shM.date === iv.today_date) {
+          const bars = [];
+          const tcum = [];
+          const pcum = [];
+          let ct = 0, cp = 0, lastIdx = -1;
+          for (let i = 0; i < 48; i++) {
+            const vb = (shM.bars[i] === null && szM.bars[i] === null) ? null : +(((shM.bars[i] || 0) + (szM.bars[i] || 0)).toFixed(2));
+            bars.push(vb);
+            if (vb === null) tcum.push(null);
+            else { ct += vb; tcum.push(+ct.toFixed(1)); lastIdx = i; }
+            cp += (iv.prev_bar_yi[i] || 0);
+            pcum.push(+cp.toFixed(1));
+          }
+          iv.today_bar_yi = bars;
+          iv.today_cum_yi = tcum;
+          iv.prev_cum_yi = pcum;
+          iv.today_source = "浏览器直连实时";
+          iv.is_intraday = bars.some(v => v === null);
+          iv.as_of_time = shM.hm >= szM.hm ? shM.hm : szM.hm;
+          iv.sync_today_yi = +ct.toFixed(1);
+          iv.sync_prev_yi = lastIdx >= 0 ? +pcum[lastIdx].toFixed(1) : +cp.toFixed(1);
+          iv.sync_delta_yi = +(iv.sync_today_yi - iv.sync_prev_yi).toFixed(1);
+          iv.sync_delta_pct = +(iv.sync_delta_yi / Math.max(iv.sync_prev_yi, 1) * 100).toFixed(2);
+          iv.today_total_yi = iv.sync_today_yi;
+          iv.delta_yi = +(iv.today_total_yi - iv.prev_total_yi).toFixed(1);
+          iv.delta_pct = +(iv.delta_yi / Math.max(iv.prev_total_yi, 1) * 100).toFixed(2);
+          iv.projected_total_yi = (iv.is_intraday && iv.sync_prev_yi > 50) ? +(iv.prev_total_yi * iv.sync_today_yi / iv.sync_prev_yi).toFixed(1) : iv.sync_today_yi;
+          const defs = [["09:30–10:00", 0, 6], ["10:00–11:30", 6, 24], ["13:00–14:00", 24, 36], ["14:00–15:00", 36, 48]];
+          iv.slots = defs.map(([label, a, b]) => {
+            let has = false, ts2 = 0, psFull = 0, psSync = 0;
+            for (let j = a; j < b; j++) {
+              psFull += iv.prev_bar_yi[j] || 0;
+              if (bars[j] !== null) { has = true; ts2 += bars[j]; psSync += iv.prev_bar_yi[j] || 0; }
+            }
+            const dy = has ? +(ts2 - psSync).toFixed(1) : 0;
+            const dp = has ? +(dy / Math.max(psSync, 1) * 100).toFixed(1) : 0;
+            return { label, today_yi: +ts2.toFixed(1), prev_yi: +psFull.toFixed(1), delta_yi: dy, delta_pct: dp, is_peak_surge: false };
+          });
+          let pk = null;
+          iv.slots.forEach(sl => { if (!pk || sl.delta_pct > pk.delta_pct) pk = sl; });
+          if (pk && pk.delta_yi > 0) pk.is_peak_surge = true;
+        }
+      }
+
+      renderIndicesAndThermo();
+      renderIntradayAndSectorFlow();
+      renderNationalTeam();
+      renderMarketTables();
+      renderAllVisibleCharts();
+
+      const liveNow = isBeijingTradingTime();
+      if (latestTs) {
+        setLivePill(liveNow ? `盘中实时 ${latestTs.slice(11)}` : `最新盘口 ${latestTs}`, liveNow);
+      } else {
+        setLivePill("已刷新", liveNow);
+      }
+      if (latestDate) {
+        document.getElementById("headerMeta").textContent =
+          `最新盘口：${latestDate}（全A ${D.meta.stock_universe_count} 只） · 备战交易日：${D.meta.next_trade_date}${srcTag}`;
+      }
+    } catch (err) {
+      setLivePill("实时连接波动，展示快照", false);
+    } finally {
+      liveBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = "⚡ 实时刷新"; }
+    }
+  }
+
+  const btnLive = document.getElementById("btnLiveRefresh");
+  if (btnLive) btnLive.onclick = () => refreshLiveMarket(true);
+  setTimeout(() => refreshLiveMarket(false), 350);
+  setInterval(() => {
+    if (document.visibilityState === "visible" && isBeijingTradingTime()) refreshLiveMarket(false);
+  }, 30000);
 
   let rTimer = null;
   window.addEventListener("resize", () => {

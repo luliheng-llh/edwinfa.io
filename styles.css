@@ -478,5 +478,31 @@ body.us-colors .sc-m2 { background: rgba(239,68,68,0.22); color: #fecaca; border
 }
 .nc-sp-chip b.sn { color: #e2e8f0; }
 
+/* Browser Real-Time Live Status & Refresh Button */
+.live-btn { border-color: rgba(56,189,248,0.45); color: #7dd3fc; font-weight: 600; }
+.live-btn:hover { background: rgba(56,189,248,0.16); color: #fff; }
+.live-btn:disabled { opacity: 0.6; cursor: wait; }
+.live-pill {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: 8px;
+  padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); color: #bae6fd;
+  vertical-align: middle;
+}
+.live-pill.live-on {
+  background: rgba(34,197,94,0.15); border-color: rgba(34,197,94,0.45); color: #86efac;
+}
+.live-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #38bdf8; display: inline-block;
+}
+.live-pill.live-on .live-dot {
+  background: #22c55e; box-shadow: 0 0 6px #22c55e;
+  animation: livePulse 1.5s infinite;
+}
+@keyframes livePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+
 
 
