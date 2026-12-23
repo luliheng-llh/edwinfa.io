@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>ALPHA DESK · 交易员晨盘决策台</title>
-<link rel="stylesheet" href="styles.css?v=202612232104" />
+<link rel="stylesheet" href="styles.css?v=202612232117" />
 </head>
 <body>
 
@@ -47,6 +47,16 @@
   <section class="view active" id="view-overview">
     <div id="ovRegime"></div>
     <div id="ovQuantBanner"></div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📈 当天主要股指行情全景</h2>
+          <p class="card-sub" id="ovMajorIdxSub">覆盖A股核心宽基与港股风向标，支持盘中30秒实时直连刷新。</p>
+        </div>
+      </div>
+      <div class="major-idx-grid" id="ovMajorIndices"></div>
+    </div>
 
     <div class="grid-12">
       <!-- 左栏 7列 -->
@@ -958,7 +968,7 @@
   </div>
 </div>
 
-<script src="desk_data.js?v=202612232104"></script>
-<script src="app.js?v=202612232104"></script>
+<script src="desk_data.js?v=202612232117"></script>
+<script src="app.js?v=202612232117"></script>
 </body>
 </html>

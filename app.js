@@ -115,6 +115,48 @@
     `).join("");
   })();
 
+  // Overview 10-Index Live Major Quote Board
+  function renderMajorIndices() {
+    const el = document.getElementById("ovMajorIndices");
+    if (!el || !D.major_indices || !D.major_indices.length) return;
+    const subEl = document.getElementById("ovMajorIdxSub");
+    if (subEl) {
+      const dt = (D.major_indices[0] && D.major_indices[0].date) || D.meta.latest_trade_date;
+      subEl.textContent = `日期：${dt} · 覆盖A股核心宽基与港股风向标（同花顺iFinD优先，盘中每30秒浏览器直连实时刷新）。`;
+    }
+    el.innerHTML = D.major_indices.map(ix => {
+      const p = Number(ix.pct1d || 0);
+      const cls = p > 0 ? "is-up" : (p < 0 ? "is-down" : "");
+      const pxCls = p > 0 ? "c-up" : (p < 0 ? "c-down" : "");
+      const chg = Number(ix.chg || 0);
+      const chgTxt = `${chg > 0 ? "+" : ""}${chg.toFixed(2)}`;
+      const footRight = ix.amt_yi !== null && ix.amt_yi !== undefined
+        ? `额 ${Number(ix.amt_yi).toFixed(0)}亿`
+        : `振幅 ${Number(ix.amp_pct || 0).toFixed(2)}%`;
+      const hkSub = ix.sub_label
+        ? `<div class="midx-hk"><span>${ix.sub_label} ${Number(ix.sub_close || 0).toFixed(2)}</span><span>${fmtPct(ix.sub_pct || 0)}</span></div>`
+        : "";
+      return `
+        <div class="midx-card ${cls}">
+          <div class="midx-top"><span>${ix.name}</span><span class="mc">${ix.code}</span></div>
+          <div class="midx-main">
+            <span class="midx-px ${pxCls}">${Number(ix.close || 0).toFixed(2)}</span>
+            <span class="midx-pct">${fmtPct(p)}</span>
+          </div>
+          <div class="midx-sub">
+            <span class="${pxCls}">${chgTxt}</span>
+            <span>${footRight}</span>
+          </div>
+          <div class="midx-sub">
+            <span>高 ${Number(ix.high || 0).toFixed(1)}</span>
+            <span>低 ${Number(ix.low || 0).toFixed(1)}</span>
+          </div>
+          ${hkSub}
+        </div>
+      `;
+    }).join("");
+  }
+
   // Indices & Thermometer
   function renderIndicesAndThermo() {
     const idxHtml = D.indices.map(ix => `
@@ -1961,6 +2003,7 @@
     usColors = !usColors;
     localStorage.setItem(LS_COLOR_MODE, usColors ? "1" : "0");
     applyColorMode();
+    renderMajorIndices();
     renderQuantTiming();
     renderIntradayAndSectorFlow();
     renderNationalTeam();
@@ -2087,6 +2130,7 @@
   };
 
   // Init all views
+  renderMajorIndices();
   renderIndicesAndThermo();
   renderQuantTiming();
   renderIntradayAndSectorFlow();
@@ -2212,7 +2256,8 @@
     if (btn && manual) { btn.disabled = true; btn.textContent = "刷新中..."; }
     try {
       const ts = Date.now();
-      const symSet = new Set(["sh000001", "sz399001", "sh000016", "sh000300", "sh000905", "sz399006",
+      const symSet = new Set(["sh000001", "sz399001", "sz399006", "sh000688", "bj899050",
+        "sh000016", "sh000300", "sh000905", "sh000852", "hkHSI", "hkHSTECH",
         "sh510300", "sh510310", "sh510330", "sz159919", "sh510050", "sh510500", "sh512100", "sz159915"]);
       ((D.national_team && D.national_team.direct_holdings) || []).forEach(h => symSet.add(toTc(h.code)));
       (D.top_turnover || []).forEach(x => symSet.add(toTc(x.code)));
@@ -2238,11 +2283,34 @@
         const tm = dtRaw.length >= 14 ? `${dtRaw.slice(8, 10)}:${dtRaw.slice(10, 12)}:${dtRaw.slice(12, 14)}` : "";
         if (dt && tm && `${dt} ${tm}` > latestTs) { latestTs = `${dt} ${tm}`; latestDate = dt; }
         quotes[s] = {
-          date: dt, time: tm, close: Number(p[3]), prev: Number(p[4]),
+          date: dt, time: tm, close: Number(p[3]), prev: Number(p[4]), open: Number(p[5]),
+          high: Number(p[33] || p[3]), low: Number(p[34] || p[3]),
           pct: Number(p[32]), amt_yi: Number(p[37]) / 1e4, turn: Number(p[38] || 0),
           shares_yi: (p.length > 72 && p[72]) ? Number(p[72]) / 1e8 : 0,
         };
       }
+
+      // Update 10-index major quote board live
+      (D.major_indices || []).forEach(ix => {
+        const q = quotes[ix.tc_sym];
+        if (q && q.close > 0) {
+          ix.close = +q.close.toFixed(2);
+          ix.pct1d = +q.pct.toFixed(2);
+          if (q.prev > 0) {
+            ix.prev = +q.prev.toFixed(2);
+            ix.chg = +(q.close - q.prev).toFixed(2);
+            if (q.high > 0 && q.low > 0) ix.amp_pct = +((q.high - q.low) / q.prev * 100).toFixed(2);
+          }
+          if (q.high > 0) ix.high = +q.high.toFixed(2);
+          if (q.low > 0) ix.low = +q.low.toFixed(2);
+          if (q.amt_yi > 0) ix.amt_yi = +q.amt_yi.toFixed(1);
+          if (q.date) ix.date = q.date;
+        }
+        if (ix.sub_tc && quotes[ix.sub_tc] && quotes[ix.sub_tc].close > 0) {
+          ix.sub_close = +quotes[ix.sub_tc].close.toFixed(2);
+          ix.sub_pct = +quotes[ix.sub_tc].pct.toFixed(2);
+        }
+      });
 
       // Update index cards live
       const idxMap = { "000016.SH": "sh000016", "000300.SH": "sh000300", "000905.SH": "sh000905" };
@@ -2359,6 +2427,7 @@
         }
       }
 
+      renderMajorIndices();
       renderIndicesAndThermo();
       renderIntradayAndSectorFlow();
       renderNationalTeam();

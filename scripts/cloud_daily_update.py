@@ -924,6 +924,19 @@ def is_allowed_direct_url(url: str) -> bool:
 
 NT_ETF_SYMS = ["sh510300", "sh510310", "sh510330", "sz159919", "sh510050", "sh510500", "sh512100", "sz159915"]
 
+MAJOR_INDEX_DEFS = [
+    ("000001.SH", "sh000001", "上证指数"),
+    ("399001.SZ", "sz399001", "深证成指"),
+    ("399006.SZ", "sz399006", "创业板指"),
+    ("000688.SH", "sh000688", "科创50"),
+    ("899050.BJ", "bj899050", "北证50"),
+    ("000016.SH", "sh000016", "上证50"),
+    ("000300.SH", "sh000300", "沪深300"),
+    ("000905.SH", "sh000905", "中证500"),
+    ("000852.SH", "sh000852", "中证1000"),
+    ("HSI.HK", "hkHSI", "恒生指数"),
+]
+
 SECTOR_CODE_MAP = {
     "A股宏观策略": ["sh.601318", "sh.600519", "sh.600036"],
     "非银金融 / 高股息红利": ["sh.600030", "sh.601318", "sh.601088", "sh.601288"],
@@ -1353,9 +1366,10 @@ def main():
     bench_path = os.path.join(DATA_DIR, "benchmarks_90d.json")
     bench_data = json.load(open(bench_path, "r", encoding="utf-8"))
 
-    # 1. Fetch live Tencent quotes for benchmarks + 8 National Team ETFs + all listed stocks
+    # 1. Fetch live Tencent quotes for major indices + 8 National Team ETFs + all listed stocks
     bench_syms = {"sz50": "sh000016", "hs300": "sh000300", "zz500": "sh000905"}
-    all_tc = list(bench_syms.values()) + NT_ETF_SYMS + [to_tc_sym(r[0]) for r in univ_rows]
+    major_tcs = [x[1] for x in MAJOR_INDEX_DEFS] + ["hkHSTECH"]
+    all_tc = list(dict.fromkeys(list(bench_syms.values()) + major_tcs + NT_ETF_SYMS + [to_tc_sym(r[0]) for r in univ_rows]))
     print(f"Fetching Tencent quotes for {len(all_tc)} symbols...")
     quotes = fetch_tencent_batch(all_tc)
     print(f"Fetched {len(quotes)} live quotes in {time.time()-t0:.1f}s")
@@ -1709,6 +1723,41 @@ def main():
     if ifind_ov.get("macro_strip"):
         desk_data["macro_strip"] = ifind_ov["macro_strip"]
     desk_data["indices"] = idx_cards
+    # Build 10-index major quote board (prioritize iFinD values when date matches)
+    ifind_mi = {x["code"]: x for x in (ifind_ov.get("major_indices") or [])} if ifind_ov.get("date") == latest_date else {}
+    major_indices = []
+    for m_code, m_tc, m_name in MAJOR_INDEX_DEFS:
+        q = quotes.get(m_tc) or {}
+        iv_m = ifind_mi.get(m_code) or {}
+        close_v = float(iv_m.get("close") if iv_m.get("close") is not None else (q.get("close") or 0.0))
+        open_v = float(iv_m.get("open") if iv_m.get("open") is not None else (q.get("open") or close_v))
+        high_v = float(iv_m.get("high") if iv_m.get("high") is not None else (q.get("high") or close_v))
+        low_v = float(iv_m.get("low") if iv_m.get("low") is not None else (q.get("low") or close_v))
+        prev_v = float(q.get("prev") or 0.0)
+        pct_v = float(iv_m.get("pct1d") if iv_m.get("pct1d") is not None else (q.get("pct") or 0.0))
+        if prev_v <= 0 and close_v > 0 and pct_v != -100:
+            prev_v = close_v / (1.0 + pct_v / 100.0)
+        chg_v = round(close_v - prev_v, 2) if prev_v > 0 else 0.0
+        amp_v = round((high_v - low_v) / prev_v * 100.0, 2) if prev_v > 0 else 0.0
+        amt_raw = iv_m.get("amt_yi")
+        if amt_raw is None:
+            amt_raw = round(float(q.get("amount") or 0.0) / 1e8, 1) if q.get("amount") else None
+        entry = {
+            "code": m_code, "tc_sym": m_tc, "name": m_name,
+            "close": round(close_v, 2), "prev": round(prev_v, 2),
+            "open": round(open_v, 2), "high": round(high_v, 2), "low": round(low_v, 2),
+            "chg": chg_v, "pct1d": round(pct_v, 2), "amp_pct": amp_v,
+            "amt_yi": round(float(amt_raw), 1) if amt_raw is not None else None,
+            "date": latest_date if not m_tc.startswith("hk") else (q.get("date") or latest_date),
+        }
+        if m_code == "HSI.HK":
+            qh = quotes.get("hkHSTECH") or {}
+            entry["sub_label"] = "恒生科技"
+            entry["sub_tc"] = "hkHSTECH"
+            entry["sub_close"] = round(float(iv_m.get("sub_close") if iv_m.get("sub_close") is not None else (qh.get("close") or 0.0)), 2)
+            entry["sub_pct"] = round(float(iv_m.get("sub_pct") if iv_m.get("sub_pct") is not None else (qh.get("pct") or 0.0)), 2)
+        major_indices.append(entry)
+    desk_data["major_indices"] = major_indices
     desk_data["style_spread"] = {
         "d1": round(idx_cards[0]["pct1d"] - idx_cards[2]["pct1d"], 2),
         "d5": round(idx_cards[0]["pct5d"] - idx_cards[2]["pct5d"], 2),
