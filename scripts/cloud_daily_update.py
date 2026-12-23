@@ -36,6 +36,7 @@ DESK_JS = os.path.join(SITE_DIR, "desk_data.js")
 
 ALLOWED_SOURCES = {"通达信", "新浪财经", "东方财富", "同花顺", "财联社", "证券时报"}
 ALLOWED_DOMAINS = ("tdx.com.cn", "sina.com.cn", "sina.cn", "eastmoney.com", "10jqka.com.cn", "cls.cn", "stcn.com")
+_LAST_SINA_FLASHES = []
 
 # Strict ordered industry taxonomy (specific sectors MUST precede broad ones like "电子")
 INDUSTRY_TAXONOMY = [
@@ -547,6 +548,9 @@ def fetch_daily_news_and_rumors(existing_news: list, existing_rumors: list, name
         print("[WARN] No fresh Sina 7x24 flashes fetched; keeping existing news & rumors.")
         return base_news, existing_rumors
 
+    global _LAST_SINA_FLASHES
+    _LAST_SINA_FLASHES = list(flashes)
+
     high_signal_kw = (
         "A股", "沪指", "深成指", "创业板", "科创", "沪深300", "央行", "LPR", "降准", "降息", "财政部", "发改委", "工信部", "证监会", "交易所",
         "国务院", "美联储", "加息", "通胀", "PCE", "黄金", "原油", "人民币", "算力", "芯片", "半导体", "AI", "人工智能", "机器人",
@@ -723,6 +727,112 @@ def fetch_daily_news_and_rumors(existing_news: list, existing_rumors: list, name
     uniq_rumors.sort(key=lambda x: x.get("first_seen_ts", ""), reverse=True)
 
     return uniq_news[:18], uniq_rumors[:10]
+
+
+def refresh_property_news(base_prop_news: list, prev_prop_news: list, sina_flashes: list, ifind_prop_news: list, latest_date: str) -> list:
+    """Merge curated/iFinD real-estate news with freshly captured Sina 7x24 property flashes.
+    Strictly filters to 6 allowed direct-article domains, deduplicates, sorts by event_date desc."""
+    strong_kws = (
+        "房地产", "楼市", "二手房", "商品房", "住房公积金", "房贷", "住建部",
+        "土拍", "涉宅用地", "现房销售", "卖旧买新", "保交房", "70城", "房价",
+        "租售比", "住宅用地", "房企", "城中村改造", "城市更新",
+    )
+    dev_kws = (
+        "万科", "保利发展", "招商蛇口", "华润置地", "绿地控股", "金科股份",
+        "陆家嘴", "张江高科", "中华企业", "金地集团", "滨江集团",
+    )
+    dev_ctx_kws = ("楼", "房", "地", "债", "退市", "拿地", "销售", "重组", "交付", "增持", "回购")
+    sh_kws = ("上海", "沪", "浦东", "徐汇", "青浦", "闵行", "黄浦", "静安", "松江", "嘉定")
+    co_kws = ("万科", "保利", "绿地", "金科", "招商", "华润", "中海", "龙光", "雅居乐", "房企", "退市", "发债", "重组")
+    bull_kws = ("上涨", "转涨", "溢价", "利好", "支持", "延长", "下调", "放松", "降息", "新高", "回暖", "拿地", "中标", "生效", "打通")
+    bear_kws = ("下跌", "跌破", "退市", "终止上市", "亏损", "违约", "跌停", "收紧", "下挫", "风险")
+    noise_title_kws = ("午评", "收评", "早评", "盘面", "龙虎榜", "涨停复盘", "港股收盘", "美股收盘", "欧股", "三大指数")
+
+    live_items = []
+    for idx, f in enumerate(sina_flashes or []):
+        txt = str(f.get("text") or "").strip()
+        url = str(f.get("url") or "").strip()
+        if not txt or not is_allowed_direct_url(url):
+            continue
+        m_brk = re.search(r"【([^】]{8,46})】", txt)
+        if m_brk:
+            title = m_brk.group(1).strip()
+        else:
+            first_s = re.split(r"[。！？；\n]", txt)[0].strip()
+            title = first_s[:42] + ("…" if len(first_s) > 42 else "")
+        if len(title) < 10 or any(nk in title for nk in noise_title_kws):
+            continue
+        strong_in_title = any(k in title for k in strong_kws)
+        strong_in_body_cnt = sum(1 for k in strong_kws if k in txt)
+        dev_hit = any(k in title for k in dev_kws) and any(c in txt for c in dev_ctx_kws)
+        if not (strong_in_title or strong_in_body_cnt >= 2 or dev_hit):
+            continue
+        rpt_date = str(f.get("ctime") or "")[:10]
+        if len(rpt_date) != 10:
+            rpt_date = latest_date
+        evt_date = extract_event_date(txt, rpt_date)
+        if evt_date > latest_date:
+            evt_date = latest_date
+        if any(k in title for k in sh_kws) or ("上海" in txt and any(k in txt for k in ("二手房", "新房", "土拍", "涉宅", "地块", "楼市", "公积金"))):
+            tag = "上海楼市"
+        elif any(k in title for k in co_kws):
+            tag = "房企动态"
+        else:
+            tag = "政策与金融"
+        b_cnt = sum(1 for k in bull_kws if k in txt)
+        d_cnt = sum(1 for k in bear_kws if k in txt)
+        if any(k in title for k in ("退市", "终止上市", "违约", "跌破1元")) or d_cnt > b_cnt:
+            impact = "利空"
+            note = f"云端自动捕获地产风险/偏空快讯（{evt_date}）：审慎回避高杠杆与面值退市风险标的，聚焦现金流稳健的沪资及头部央国企。"
+        elif b_cnt > d_cnt:
+            impact = "利好"
+            note = f"云端自动捕获地产边际催化（{evt_date}）：跟踪上海本土核心国资房企（陆家嘴、中华企业、张江高科）及龙头开发商的资金承接。"
+        elif b_cnt > 0:
+            impact = "中性偏多"
+            note = f"云端自动捕获行业动态（{evt_date}）：结合沪深成交量能与10Y国债利率变化，观察估值修复持续性。"
+        else:
+            impact = "中性"
+            note = f"云端自动捕获地产资讯（{evt_date}）：关注后续政策细则落地与高频成交数据验证。"
+        live_items.append({
+            "id": f"SHN_LIVE_{evt_date.replace('-', '')}_{idx + 1}",
+            "event_date": evt_date,
+            "tag": tag,
+            "impact": impact,
+            "title": title,
+            "summary": txt[:170] + ("…" if len(txt) > 170 else ""),
+            "trader_note": note,
+            "source_name": "新浪财经",
+            "source_url": url,
+        })
+
+    combined = list(ifind_prop_news or []) + live_items + list(base_prop_news or []) + list(prev_prop_news or [])
+    uniq, seen_urls, seen_titles = [], set(), set()
+    for it in combined:
+        if not isinstance(it, dict):
+            continue
+        u = str(it.get("source_url") or "").strip()
+        t = str(it.get("title") or "").strip()
+        if not t or not is_allowed_direct_url(u):
+            continue
+        t_key = re.sub(r"\W+", "", t)[:16]
+        if u in seen_urls or (t_key and t_key in seen_titles):
+            continue
+        item = dict(it)
+        ev = str(item.get("event_date") or latest_date)[:10]
+        if len(ev) != 10 or ev > latest_date:
+            ev = latest_date
+        item["event_date"] = ev
+        if item.get("tag") not in ("上海楼市", "政策与金融", "房企动态"):
+            item["tag"] = "上海楼市" if any(k in t for k in sh_kws) else ("房企动态" if any(k in t for k in co_kws) else "政策与金融")
+        seen_urls.add(u)
+        if t_key:
+            seen_titles.add(t_key)
+        uniq.append(item)
+
+    uniq.sort(key=lambda x: (x.get("event_date", ""), 1 if x.get("tag") == "上海楼市" else 0, 1 if str(x.get("id", "")).startswith("SHN_2") else 0), reverse=True)
+    if live_items:
+        print(f"[OK] Property news refreshed: +{len(live_items)} Sina flash hits -> {min(len(uniq), 15)} total")
+    return uniq[:15]
 
 
 def fetch_live_cb(prev_cb: dict, hist_groups: dict, name_map: dict, pulse_cache: dict, quotes: dict, latest_date: str) -> dict:
@@ -1928,6 +2038,13 @@ def main():
         sec_p = calc_sector_pulse_map(codes, hist_groups, name_map, pulse_cache, quotes)
         sh_prop["sector_pulse"] = sec_p
         sh_prop["stock_pulses"] = [dict(st, role=role_map.get(st["code"], "")) for st in sec_p["stocks"]]
+    sh_prop["news"] = refresh_property_news(
+        sh_prop.get("news", []),
+        (prev_desk.get("sh_property") or {}).get("news", []),
+        _LAST_SINA_FLASHES,
+        ifind_ov.get("ifind_property_news", []),
+        latest_date,
+    )
 
     hs300_only = [x for x in active_rows if x["in_hs300"]]
     next_td = (pd.Timestamp(latest_date) + pd.tseries.offsets.BDay(1)).strftime("%Y-%m-%d")

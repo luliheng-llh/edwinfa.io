@@ -1118,6 +1118,46 @@
   }
 
   // ==================== SHANGHAI REAL ESTATE (上海房地产行情) ====================
+  let curShNewsTag = "";
+  let shNewsQuery = "";
+
+  function renderShPropNews() {
+    const sp = D.sh_property;
+    const listEl = document.getElementById("shPropNewsList");
+    const cntEl = document.getElementById("shNewsCount");
+    if (!sp || !listEl) return;
+    const all = sp.news || [];
+    const filtered = all.filter(n => {
+      if (curShNewsTag && n.tag !== curShNewsTag) return false;
+      if (shNewsQuery) {
+        const hay = `${n.title || ""} ${n.summary || ""} ${n.trader_note || ""} ${n.tag || ""} ${n.source_name || ""}`.toLowerCase();
+        if (!hay.includes(shNewsQuery.toLowerCase())) return false;
+      }
+      return true;
+    });
+    if (cntEl) cntEl.textContent = `显示 ${filtered.length} / ${all.length} 条重磅地产新闻`;
+    listEl.innerHTML = filtered.length ? filtered.map(n => {
+      const imp = n.impact || "中性";
+      const impCls = imp.includes("利好") ? "imp-bull" : (imp.includes("利空") ? "imp-bear" : "imp-neu");
+      const tagCls = imp.includes("利好") ? "tag-bull" : (imp.includes("利空") ? "tag-bear" : "tag-hor");
+      return `
+        <div class="news-card ${impCls}" style="display:flex;flex-direction:column;gap:7px;">
+          <div class="nc-top" style="margin-bottom:0;">
+            <div class="nc-badges">
+              <span class="evt-date">📅 ${n.event_date || ""}</span>
+              <span class="tag tag-cat">${n.tag || "楼市动态"}</span>
+              <span class="tag ${tagCls}">${imp}</span>
+            </div>
+            <a class="src-link" href="${n.source_url}" target="_blank" rel="noopener">直达【${n.source_name}】原文 ↗</a>
+          </div>
+          <h3 class="nc-title" style="font-size:14px;margin:0;line-height:1.45;">${n.title}</h3>
+          <p class="nc-summary" style="font-size:12.3px;margin:0;line-height:1.55;">${n.summary || ""}</p>
+          ${n.trader_note ? `<div class="nc-subbox" style="margin-top:auto;"><b>💡 交易员点评</b>${n.trader_note}</div>` : ""}
+        </div>
+      `;
+    }).join("") : `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--muted);">没有匹配的房地产新闻。</div>`;
+  }
+
   function renderShProperty() {
     const sp = D.sh_property;
     if (!sp || !sp.summary) return;
@@ -1198,6 +1238,8 @@
         <td><b>${fmtFlow(st.flow5d_yi)}</b></td>
       </tr>
     `).join("");
+
+    renderShPropNews();
   }
 
   function drawShPropCharts() {
@@ -2027,6 +2069,18 @@
     };
   });
   document.getElementById("cbSearch").oninput = e => { cbQuery = e.target.value.trim(); renderCbPool(); };
+
+  // Shanghai Property news filters
+  document.querySelectorAll("#shNewsTabs .tab-sm").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("#shNewsTabs .tab-sm").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curShNewsTag = btn.dataset.tag || "";
+      renderShPropNews();
+    };
+  });
+  const shNewsSearchEl = document.getElementById("shNewsSearch");
+  if (shNewsSearchEl) shNewsSearchEl.oninput = e => { shNewsQuery = e.target.value.trim(); renderShPropNews(); };
 
   // News filters
   document.getElementById("nfSearch").oninput = e => { newsState.q = e.target.value.trim(); renderNewsViews(); };

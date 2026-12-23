@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>ALPHA DESK · 交易员晨盘决策台</title>
-<link rel="stylesheet" href="styles.css?v=202612232136" />
+<link rel="stylesheet" href="styles.css?v=202612232149" />
 </head>
 <body>
 
@@ -422,6 +422,27 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- 最新重磅房地产与上海楼市新闻 -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📰 最新重磅房地产与上海楼市新闻（同花顺iFinD优先 · 自动刷新 · 直达原文）</h2>
+          <p class="card-sub">聚焦上海土拍/成交、宏观楼市政策与头部房企动态，严格限定6大财经来源单篇原文，按事件发生日期倒序排列。</p>
+        </div>
+        <div class="tabs-sm" id="shNewsTabs">
+          <button class="tab-sm active" data-tag="">全部</button>
+          <button class="tab-sm" data-tag="上海楼市">上海楼市</button>
+          <button class="tab-sm" data-tag="政策与金融">政策与金融</button>
+          <button class="tab-sm" data-tag="房企动态">房企动态</button>
+        </div>
+      </div>
+      <div class="filter-row">
+        <input id="shNewsSearch" type="text" placeholder="搜索房地产新闻、地块、政策、房企..." style="width:270px;" />
+        <span id="shNewsCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+      </div>
+      <div class="news-list" id="shPropNewsList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px;"></div>
     </div>
 
     <div class="grid-12">
@@ -968,7 +989,7 @@
   </div>
 </div>
 
-<script src="desk_data.js?v=202612232136"></script>
-<script src="app.js?v=202612232136"></script>
+<script src="desk_data.js?v=202612232149"></script>
+<script src="app.js?v=202612232149"></script>
 </body>
 </html>
