@@ -1,15 +1,15 @@
 {
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-23",
   "data_source": "同花顺 iFinD（基金份额/成交额 + 2026Q3 国家队重仓流通股）",
   "summary": {
     "est_position_pct": 69.2,
     "position_label": "中高仓位稳市",
     "position_pool_yi": 10000.0,
-    "etf_total_mv_yi": 9795.2,
-    "nt_etf_est_mv_yi": 6919.7,
+    "etf_total_mv_yi": 9790.0,
+    "nt_etf_est_mv_yi": 6916.4,
     "direct_q3_mv_yi": 37713.2,
     "direct_stock_cnt": 34,
-    "today_est_flow_yi": 103.26,
+    "today_est_flow_yi": 0.0,
     "today_method": "T日放量估算（T+1早间份额校准）",
     "mtd_est_flow_yi": 587.58,
     "q4_est_flow_yi": 5145.8,
@@ -22,47 +22,47 @@
     {
       "code": "510300.SH",
       "name": "沪深300ETF华泰柏瑞",
-      "close": 4.032,
-      "pct": -0.81,
-      "amt_yi": 195.59,
+      "close": 4.033,
+      "pct": 0.02,
+      "amt_yi": 6.08,
       "avg10_amt_yi": 50.63,
-      "vol_ratio": 3.86,
+      "vol_ratio": 0.12,
       "shares_yi": 642.87,
       "q2_shares_yi": 189.15,
       "q3_shares_yi": 241.2,
       "inst_pct": 67.05,
       "w_nt": 0.85,
       "mtd_share_chg_yi": 81.84,
-      "mv_yi": 2592.1,
-      "nt_est_mv_yi": 1887.4,
-      "status_tag": "🔥 放量护盘"
+      "mv_yi": 2592.7,
+      "nt_est_mv_yi": 1887.8,
+      "status_tag": "常态运行"
     },
     {
       "code": "510310.SH",
       "name": "沪深300ETF易方达",
-      "close": 3.92,
-      "pct": -0.81,
-      "amt_yi": 10.65,
+      "close": 3.919,
+      "pct": -0.03,
+      "amt_yi": 0.83,
       "avg10_amt_yi": 8.54,
-      "vol_ratio": 1.25,
+      "vol_ratio": 0.1,
       "shares_yi": 336.97,
       "q2_shares_yi": 116.45,
       "q3_shares_yi": 120.32,
       "inst_pct": 88.42,
       "w_nt": 0.85,
       "mtd_share_chg_yi": 22.49,
-      "mv_yi": 1320.9,
-      "nt_est_mv_yi": 997.1,
+      "mv_yi": 1320.6,
+      "nt_est_mv_yi": 996.9,
       "status_tag": "常态运行"
     },
     {
       "code": "510330.SH",
       "name": "沪深300ETF华夏",
       "close": 4.205,
-      "pct": -0.83,
-      "amt_yi": 4.51,
+      "pct": 0.0,
+      "amt_yi": 0.52,
       "avg10_amt_yi": 3.8,
-      "vol_ratio": 1.19,
+      "vol_ratio": 0.14,
       "shares_yi": 234.19,
       "q2_shares_yi": 74.89,
       "q3_shares_yi": 85.07,
@@ -76,91 +76,91 @@
     {
       "code": "159919.SZ",
       "name": "沪深300ETF嘉实",
-      "close": 4.209,
-      "pct": -0.89,
-      "amt_yi": 7.89,
+      "close": 4.208,
+      "pct": -0.02,
+      "amt_yi": 0.77,
       "avg10_amt_yi": 6.36,
-      "vol_ratio": 1.24,
+      "vol_ratio": 0.12,
       "shares_yi": 213.23,
       "q2_shares_yi": 69.39,
       "q3_shares_yi": 68.66,
       "inst_pct": 88.68,
       "w_nt": 0.85,
       "mtd_share_chg_yi": -0.64,
-      "mv_yi": 897.5,
-      "nt_est_mv_yi": 683.0,
+      "mv_yi": 897.3,
+      "nt_est_mv_yi": 682.8,
       "status_tag": "常态运行"
     },
     {
       "code": "510050.SH",
       "name": "上证50ETF华夏",
-      "close": 2.84,
-      "pct": -0.11,
-      "amt_yi": 58.32,
+      "close": 2.841,
+      "pct": 0.04,
+      "amt_yi": 2.69,
       "avg10_amt_yi": 16.38,
-      "vol_ratio": 3.56,
+      "vol_ratio": 0.16,
       "shares_yi": 256.34,
       "q2_shares_yi": 63.92,
       "q3_shares_yi": 69.39,
       "inst_pct": 39.01,
       "w_nt": 0.85,
       "mtd_share_chg_yi": 6.21,
-      "mv_yi": 728.0,
-      "nt_est_mv_yi": 510.5,
-      "status_tag": "🔥 放量护盘"
+      "mv_yi": 728.3,
+      "nt_est_mv_yi": 510.7,
+      "status_tag": "常态运行"
     },
     {
       "code": "510500.SH",
       "name": "中证500ETF南方",
-      "close": 6.524,
-      "pct": -1.27,
-      "amt_yi": 47.03,
+      "close": 6.513,
+      "pct": -0.17,
+      "amt_yi": 4.67,
       "avg10_amt_yi": 35.31,
-      "vol_ratio": 1.33,
+      "vol_ratio": 0.13,
       "shares_yi": 151.07,
       "q2_shares_yi": 41.49,
       "q3_shares_yi": 56.11,
       "inst_pct": 65.99,
       "w_nt": 0.75,
       "mtd_share_chg_yi": 8.53,
-      "mv_yi": 985.6,
-      "nt_est_mv_yi": 652.3,
-      "status_tag": "⚡ 温和放量"
+      "mv_yi": 983.9,
+      "nt_est_mv_yi": 651.2,
+      "status_tag": "常态运行"
     },
     {
       "code": "512100.SH",
       "name": "中证1000ETF南方",
-      "close": 2.499,
-      "pct": -2.04,
-      "amt_yi": 41.66,
+      "close": 2.497,
+      "pct": -0.08,
+      "amt_yi": 3.93,
       "avg10_amt_yi": 41.21,
-      "vol_ratio": 1.01,
+      "vol_ratio": 0.1,
       "shares_yi": 331.13,
       "q2_shares_yi": 30.77,
       "q3_shares_yi": 69.51,
       "inst_pct": 65.15,
       "w_nt": 0.75,
       "mtd_share_chg_yi": 1.06,
-      "mv_yi": 827.5,
-      "nt_est_mv_yi": 595.5,
+      "mv_yi": 826.8,
+      "nt_est_mv_yi": 595.0,
       "status_tag": "常态运行"
     },
     {
       "code": "159915.SZ",
       "name": "创业板ETF易方达",
-      "close": 2.3,
-      "pct": -3.4,
-      "amt_yi": 95.92,
+      "close": 2.295,
+      "pct": -0.22,
+      "amt_yi": 16.93,
       "avg10_amt_yi": 90.52,
-      "vol_ratio": 1.06,
+      "vol_ratio": 0.19,
       "shares_yi": 634.26,
       "q2_shares_yi": 107.5,
       "q3_shares_yi": 206.15,
       "inst_pct": 63.17,
       "w_nt": 0.6,
       "mtd_share_chg_yi": 54.92,
-      "mv_yi": 1458.8,
-      "nt_est_mv_yi": 828.5,
+      "mv_yi": 1455.6,
+      "nt_est_mv_yi": 826.6,
       "status_tag": "常态运行"
     }
   ],
@@ -308,6 +308,15 @@
       "hs300_pct": -0.78,
       "method": "T日放量估算（T+1早间份额校准）",
       "source": "iFinD"
+    },
+    {
+      "date": "2026-12-23",
+      "net_yi": 0.0,
+      "cum_yi": 587.58,
+      "etf_amt_yi": 36.4,
+      "hs300_pct": -0.08,
+      "method": "T日放量估算（T+1早间份额校准）",
+      "source": "tencent_est"
     }
   ],
   "direct_holdings": [
@@ -322,9 +331,9 @@
       "q3_mv_yi": 13361.95,
       "q3_mv_chg_pct": 17.66,
       "close": 6.82,
-      "pct1d": 1.04,
+      "pct1d": 0.0,
       "live_mv_yi": 13540.6,
-      "day_pnl_yi": 139.37
+      "day_pnl_yi": 0.0
     },
     {
       "code": "sh.601398",
@@ -336,10 +345,10 @@
       "float_pct": 47.27,
       "q3_mv_yi": 10551.59,
       "q3_mv_chg_pct": 17.11,
-      "close": 8.73,
-      "pct1d": 1.28,
-      "live_mv_yi": 11125.1,
-      "day_pnl_yi": 140.6
+      "close": 8.76,
+      "pct1d": 0.34,
+      "live_mv_yi": 11163.3,
+      "day_pnl_yi": 37.83
     },
     {
       "code": "sh.601288",
@@ -351,10 +360,10 @@
       "float_pct": 44.98,
       "q3_mv_yi": 10008.01,
       "q3_mv_chg_pct": 14.83,
-      "close": 7.42,
-      "pct1d": 1.78,
-      "live_mv_yi": 10654.2,
-      "day_pnl_yi": 186.33
+      "close": 7.45,
+      "pct1d": 0.4,
+      "live_mv_yi": 10697.2,
+      "day_pnl_yi": 42.62
     },
     {
       "code": "sh.601995",
@@ -366,10 +375,10 @@
       "float_pct": 66.23,
       "q3_mv_yi": 593.04,
       "q3_mv_chg_pct": -15.27,
-      "close": 25.71,
-      "pct1d": -0.77,
-      "live_mv_yi": 497.8,
-      "day_pnl_yi": -3.86
+      "close": 25.61,
+      "pct1d": -0.39,
+      "live_mv_yi": 495.8,
+      "day_pnl_yi": -1.94
     },
     {
       "code": "sh.601336",
@@ -381,10 +390,10 @@
       "float_pct": 48.23,
       "q3_mv_yi": 566.76,
       "q3_mv_chg_pct": -5.55,
-      "close": 52.1,
-      "pct1d": 0.33,
-      "live_mv_yi": 524.0,
-      "day_pnl_yi": 1.72
+      "close": 51.97,
+      "pct1d": -0.25,
+      "live_mv_yi": 522.7,
+      "day_pnl_yi": -1.31
     },
     {
       "code": "sh.601066",
@@ -396,10 +405,10 @@
       "float_pct": 36.73,
       "q3_mv_yi": 549.51,
       "q3_mv_chg_pct": -20.78,
-      "close": 21.19,
-      "pct1d": -0.61,
-      "live_mv_yi": 505.6,
-      "day_pnl_yi": -3.1
+      "close": 21.14,
+      "pct1d": -0.24,
+      "live_mv_yi": 504.4,
+      "day_pnl_yi": -1.21
     },
     {
       "code": "sh.601939",
@@ -411,10 +420,10 @@
       "float_pct": 28.0,
       "q3_mv_yi": 297.06,
       "q3_mv_chg_pct": 14.85,
-      "close": 11.57,
-      "pct1d": 1.4,
-      "live_mv_yi": 310.8,
-      "day_pnl_yi": 4.29
+      "close": 11.62,
+      "pct1d": 0.43,
+      "live_mv_yi": 312.1,
+      "day_pnl_yi": 1.34
     },
     {
       "code": "sh.601318",
@@ -426,10 +435,10 @@
       "float_pct": 4.41,
       "q3_mv_yi": 250.62,
       "q3_mv_chg_pct": 11.63,
-      "close": 54.26,
-      "pct1d": 0.84,
-      "live_mv_yi": 255.2,
-      "day_pnl_yi": 2.13
+      "close": 54.38,
+      "pct1d": 0.22,
+      "live_mv_yi": 255.8,
+      "day_pnl_yi": 0.56
     },
     {
       "code": "sz.000166",
@@ -441,10 +450,10 @@
       "float_pct": 25.1,
       "q3_mv_yi": 247.73,
       "q3_mv_chg_pct": -0.45,
-      "close": 4.26,
-      "pct1d": 0.24,
-      "live_mv_yi": 240.9,
-      "day_pnl_yi": 0.58
+      "close": 4.25,
+      "pct1d": -0.23,
+      "live_mv_yi": 240.4,
+      "day_pnl_yi": -0.55
     },
     {
       "code": "sh.601628",
@@ -456,10 +465,10 @@
       "float_pct": 3.0,
       "q3_mv_yi": 229.1,
       "q3_mv_chg_pct": 3.82,
-      "close": 34.52,
-      "pct1d": 0.23,
-      "live_mv_yi": 215.5,
-      "day_pnl_yi": 0.49
+      "close": 34.39,
+      "pct1d": -0.38,
+      "live_mv_yi": 214.7,
+      "day_pnl_yi": -0.82
     },
     {
       "code": "sh.601088",
@@ -471,10 +480,10 @@
       "float_pct": 2.65,
       "q3_mv_yi": 208.74,
       "q3_mv_chg_pct": 22.44,
-      "close": 51.08,
-      "pct1d": 1.85,
-      "live_mv_yi": 223.1,
-      "day_pnl_yi": 4.05
+      "close": 51.54,
+      "pct1d": 0.9,
+      "live_mv_yi": 225.1,
+      "day_pnl_yi": 2.01
     },
     {
       "code": "sz.000333",
@@ -486,10 +495,10 @@
       "float_pct": 3.34,
       "q3_mv_yi": 184.19,
       "q3_mv_chg_pct": 6.05,
-      "close": 93.7,
-      "pct1d": 1.74,
-      "live_mv_yi": 215.5,
-      "day_pnl_yi": 3.68
+      "close": 94.04,
+      "pct1d": 0.36,
+      "live_mv_yi": 216.2,
+      "day_pnl_yi": 0.78
     },
     {
       "code": "sh.601328",
@@ -502,9 +511,9 @@
       "q3_mv_yi": 146.6,
       "q3_mv_chg_pct": 20.53,
       "close": 8.68,
-      "pct1d": 1.88,
+      "pct1d": 0.0,
       "live_mv_yi": 164.2,
-      "day_pnl_yi": 3.03
+      "day_pnl_yi": 0.0
     },
     {
       "code": "sh.601998",
@@ -516,10 +525,10 @@
       "float_pct": 2.24,
       "q3_mv_yi": 82.97,
       "q3_mv_chg_pct": 31.31,
-      "close": 9.44,
-      "pct1d": 3.28,
-      "live_mv_yi": 86.1,
-      "day_pnl_yi": 2.73
+      "close": 9.48,
+      "pct1d": 0.42,
+      "live_mv_yi": 86.4,
+      "day_pnl_yi": 0.36
     },
     {
       "code": "sh.600795",
@@ -531,10 +540,10 @@
       "float_pct": 5.03,
       "q3_mv_yi": 47.9,
       "q3_mv_chg_pct": 14.35,
-      "close": 5.27,
-      "pct1d": 0.76,
-      "live_mv_yi": 47.3,
-      "day_pnl_yi": 0.36
+      "close": 5.32,
+      "pct1d": 0.95,
+      "live_mv_yi": 47.7,
+      "day_pnl_yi": 0.45
     }
   ]
 }
