@@ -102,5 +102,13 @@
       "LED"
     ],
     "source": "新浪财经"
+  },
+  "sz.002086": {
+    "industry": "水产养殖",
+    "sub_industry": "水产养殖",
+    "concepts": [
+      "水产养殖"
+    ],
+    "source": "新浪财经"
   }
 }
