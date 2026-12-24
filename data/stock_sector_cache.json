@@ -2,31 +2,89 @@
   "sz.000573": {
     "industry": "房地产",
     "sub_industry": "房地产开发",
-    "concepts": ["地产开发", "锂电回收", "减速器"],
+    "concepts": [
+      "地产开发",
+      "锂电回收",
+      "减速器"
+    ],
     "source": "同花顺 iFinD"
   },
   "sz.000795": {
     "industry": "有色金属",
     "sub_industry": "金属新材料",
-    "concepts": ["稀土永磁", "人形机器人", "减速器"],
+    "concepts": [
+      "稀土永磁",
+      "人形机器人",
+      "减速器"
+    ],
     "source": "同花顺 iFinD"
   },
   "sh.603696": {
     "industry": "食品饮料",
     "sub_industry": "调味发酵品",
-    "concepts": ["调味品", "海峡两岸"],
+    "concepts": [
+      "调味品",
+      "海峡两岸"
+    ],
     "source": "同花顺 iFinD"
   },
   "sz.002918": {
     "industry": "轻工制造",
     "sub_industry": "家居用品",
-    "concepts": ["建筑陶瓷", "智能家居"],
+    "concepts": [
+      "建筑陶瓷",
+      "智能家居"
+    ],
     "source": "同花顺 iFinD"
   },
   "sz.002101": {
     "industry": "汽车",
     "sub_industry": "汽车零部件",
-    "concepts": ["一体化压铸", "人形机器人", "低空经济"],
+    "concepts": [
+      "一体化压铸",
+      "人形机器人",
+      "低空经济"
+    ],
     "source": "同花顺 iFinD"
+  },
+  "sh.603122": {
+    "industry": "医药商业",
+    "sub_industry": "医药商业",
+    "concepts": [
+      "医药商业"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.001278": {
+    "industry": "汽车零部件",
+    "sub_industry": "汽车零部件",
+    "concepts": [
+      "汽车零部件"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.002969": {
+    "industry": "包装印刷",
+    "sub_industry": "包装印刷",
+    "concepts": [
+      "包装印刷"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.002104": {
+    "industry": "终端设备",
+    "sub_industry": "终端设备",
+    "concepts": [
+      "终端设备"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.603221": {
+    "industry": "家具",
+    "sub_industry": "家具",
+    "concepts": [
+      "家具"
+    ],
+    "source": "新浪财经"
   }
 }

@@ -1,17 +1,17 @@
 {
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "data_source": "同花顺 iFinD（基金份额/成交额 + 2026Q3 国家队重仓流通股）",
   "summary": {
-    "est_position_pct": 70.4,
+    "est_position_pct": 70.5,
     "position_label": "高位托底护盘",
     "position_pool_yi": 10000.0,
-    "etf_total_mv_yi": 9900.1,
-    "nt_etf_est_mv_yi": 7036.2,
+    "etf_total_mv_yi": 9924.1,
+    "nt_etf_est_mv_yi": 7051.6,
     "direct_q3_mv_yi": 37713.2,
     "direct_stock_cnt": 34,
-    "today_est_flow_yi": 93.76,
+    "today_est_flow_yi": 0.0,
     "today_method": "T日放量估算（T+1早间份额校准）",
-    "mtd_est_flow_yi": 667.55,
+    "mtd_est_flow_yi": 576.11,
     "q4_est_flow_yi": 5145.8,
     "signal_label": "显著放量护盘（300ETF / 50ETF 尾盘承接）",
     "signal_note": "12月22日沪深300ETF华泰柏瑞(510300)成交195.6亿（较10日均额放量3.7倍）、上证50ETF(510050)成交58.3亿（放量3.5倍），尾盘14:35后两市放量承接特征显著。",
@@ -22,145 +22,145 @@
     {
       "code": "510300.SH",
       "name": "沪深300ETF华泰柏瑞",
-      "close": 4.003,
-      "pct": -0.72,
-      "amt_yi": 58.32,
+      "close": 4.009,
+      "pct": 0.15,
+      "amt_yi": 2.6,
       "avg10_amt_yi": 50.63,
-      "vol_ratio": 1.15,
+      "vol_ratio": 0.05,
       "shares_yi": 670.69,
       "q2_shares_yi": 189.15,
       "q3_shares_yi": 241.2,
       "inst_pct": 67.05,
       "w_nt": 0.85,
       "mtd_share_chg_yi": 109.66,
-      "mv_yi": 2684.8,
-      "nt_est_mv_yi": 1968.5,
+      "mv_yi": 2688.8,
+      "nt_est_mv_yi": 1971.4,
       "status_tag": "常态运行"
     },
     {
       "code": "510310.SH",
       "name": "沪深300ETF易方达",
-      "close": 3.892,
-      "pct": -0.71,
-      "amt_yi": 162.54,
+      "close": 3.896,
+      "pct": 0.1,
+      "amt_yi": 0.47,
       "avg10_amt_yi": 8.54,
-      "vol_ratio": 19.03,
+      "vol_ratio": 0.06,
       "shares_yi": 374.01,
       "q2_shares_yi": 116.45,
       "q3_shares_yi": 120.32,
       "inst_pct": 88.42,
       "w_nt": 0.85,
       "mtd_share_chg_yi": 59.53,
-      "mv_yi": 1455.6,
-      "nt_est_mv_yi": 1112.5,
-      "status_tag": "🔥 放量护盘"
+      "mv_yi": 1457.1,
+      "nt_est_mv_yi": 1113.7,
+      "status_tag": "常态运行"
     },
     {
       "code": "510330.SH",
       "name": "沪深300ETF华夏",
-      "close": 4.176,
-      "pct": -0.69,
-      "amt_yi": 4.48,
+      "close": 4.18,
+      "pct": 0.1,
+      "amt_yi": 0.42,
       "avg10_amt_yi": 3.8,
-      "vol_ratio": 1.18,
+      "vol_ratio": 0.11,
       "shares_yi": 234.11,
       "q2_shares_yi": 74.89,
       "q3_shares_yi": 85.07,
       "inst_pct": 95.77,
       "w_nt": 0.85,
       "mtd_share_chg_yi": -1.16,
-      "mv_yi": 977.6,
-      "nt_est_mv_yi": 759.8,
+      "mv_yi": 978.6,
+      "nt_est_mv_yi": 760.6,
       "status_tag": "常态运行"
     },
     {
       "code": "159919.SZ",
       "name": "沪深300ETF嘉实",
-      "close": 4.182,
-      "pct": -0.64,
-      "amt_yi": 10.59,
+      "close": 4.184,
+      "pct": 0.05,
+      "amt_yi": 0.41,
       "avg10_amt_yi": 6.36,
-      "vol_ratio": 1.67,
-      "shares_yi": 213.23,
+      "vol_ratio": 0.06,
+      "shares_yi": 212.85,
       "q2_shares_yi": 69.39,
       "q3_shares_yi": 68.66,
       "inst_pct": 88.68,
       "w_nt": 0.85,
-      "mtd_share_chg_yi": -0.64,
-      "mv_yi": 891.7,
-      "nt_est_mv_yi": 678.6,
-      "status_tag": "⚡ 温和放量"
+      "mtd_share_chg_yi": -1.02,
+      "mv_yi": 890.6,
+      "nt_est_mv_yi": 677.6,
+      "status_tag": "常态运行"
     },
     {
       "code": "510050.SH",
       "name": "上证50ETF华夏",
-      "close": 2.838,
-      "pct": -0.07,
-      "amt_yi": 27.85,
+      "close": 2.832,
+      "pct": -0.21,
+      "amt_yi": 1.94,
       "avg10_amt_yi": 16.38,
-      "vol_ratio": 1.7,
+      "vol_ratio": 0.12,
       "shares_yi": 268.76,
       "q2_shares_yi": 63.92,
       "q3_shares_yi": 69.39,
       "inst_pct": 39.01,
       "w_nt": 0.85,
       "mtd_share_chg_yi": 18.63,
-      "mv_yi": 762.7,
-      "nt_est_mv_yi": 540.1,
-      "status_tag": "⚡ 温和放量"
+      "mv_yi": 761.1,
+      "nt_est_mv_yi": 539.0,
+      "status_tag": "常态运行"
     },
     {
       "code": "510500.SH",
       "name": "中证500ETF南方",
-      "close": 6.412,
-      "pct": -1.72,
-      "amt_yi": 29.17,
+      "close": 6.434,
+      "pct": 0.34,
+      "amt_yi": 1.38,
       "avg10_amt_yi": 35.31,
-      "vol_ratio": 0.83,
+      "vol_ratio": 0.04,
       "shares_yi": 145.01,
       "q2_shares_yi": 41.49,
       "q3_shares_yi": 56.11,
       "inst_pct": 65.99,
       "w_nt": 0.75,
       "mtd_share_chg_yi": 2.47,
-      "mv_yi": 929.8,
-      "nt_est_mv_yi": 611.9,
+      "mv_yi": 933.0,
+      "nt_est_mv_yi": 614.0,
       "status_tag": "常态运行"
     },
     {
       "code": "512100.SH",
       "name": "中证1000ETF南方",
-      "close": 2.441,
-      "pct": -2.32,
-      "amt_yi": 38.45,
+      "close": 2.453,
+      "pct": 0.49,
+      "amt_yi": 2.79,
       "avg10_amt_yi": 41.21,
-      "vol_ratio": 0.93,
+      "vol_ratio": 0.07,
       "shares_yi": 317.61,
       "q2_shares_yi": 30.77,
       "q3_shares_yi": 69.51,
       "inst_pct": 65.15,
       "w_nt": 0.75,
       "mtd_share_chg_yi": -12.46,
-      "mv_yi": 775.3,
-      "nt_est_mv_yi": 556.9,
+      "mv_yi": 779.1,
+      "nt_est_mv_yi": 559.7,
       "status_tag": "常态运行"
     },
     {
       "code": "159915.SZ",
       "name": "创业板ETF易方达",
-      "close": 2.243,
-      "pct": -2.48,
-      "amt_yi": 85.55,
+      "close": 2.254,
+      "pct": 0.49,
+      "amt_yi": 7.89,
       "avg10_amt_yi": 90.52,
-      "vol_ratio": 0.95,
-      "shares_yi": 634.26,
+      "vol_ratio": 0.09,
+      "shares_yi": 636.99,
       "q2_shares_yi": 107.5,
       "q3_shares_yi": 206.15,
       "inst_pct": 63.17,
       "w_nt": 0.6,
-      "mtd_share_chg_yi": 54.92,
-      "mv_yi": 1422.6,
-      "nt_est_mv_yi": 807.9,
+      "mtd_share_chg_yi": 57.65,
+      "mv_yi": 1435.8,
+      "nt_est_mv_yi": 815.6,
       "status_tag": "常态运行"
     }
   ],
@@ -311,10 +311,19 @@
     },
     {
       "date": "2026-12-23",
-      "net_yi": 93.76,
-      "cum_yi": 667.55,
+      "net_yi": 2.32,
+      "cum_yi": 576.11,
       "etf_amt_yi": 416.9,
       "hs300_pct": -0.68,
+      "method": "份额实测",
+      "source": "tencent_share_sync"
+    },
+    {
+      "date": "2026-12-24",
+      "net_yi": 0.0,
+      "cum_yi": 576.11,
+      "etf_amt_yi": 17.9,
+      "hs300_pct": 0.02,
       "method": "T日放量估算（T+1早间份额校准）",
       "source": "tencent_est"
     }
@@ -330,10 +339,10 @@
       "float_pct": 94.2,
       "q3_mv_yi": 13361.95,
       "q3_mv_chg_pct": 17.66,
-      "close": 6.88,
-      "pct1d": 0.88,
-      "live_mv_yi": 13659.8,
-      "day_pnl_yi": 119.16
+      "close": 6.85,
+      "pct1d": -0.44,
+      "live_mv_yi": 13600.2,
+      "day_pnl_yi": -60.11
     },
     {
       "code": "sh.601398",
@@ -346,9 +355,9 @@
       "q3_mv_yi": 10551.59,
       "q3_mv_chg_pct": 17.11,
       "close": 8.81,
-      "pct1d": 0.92,
+      "pct1d": 0.0,
       "live_mv_yi": 11227.0,
-      "day_pnl_yi": 102.35
+      "day_pnl_yi": 0.0
     },
     {
       "code": "sh.601288",
@@ -360,10 +369,10 @@
       "float_pct": 44.98,
       "q3_mv_yi": 10008.01,
       "q3_mv_chg_pct": 14.83,
-      "close": 7.51,
-      "pct1d": 1.21,
-      "live_mv_yi": 10783.4,
-      "day_pnl_yi": 128.92
+      "close": 7.52,
+      "pct1d": 0.13,
+      "live_mv_yi": 10797.7,
+      "day_pnl_yi": 14.02
     },
     {
       "code": "sh.601995",
@@ -375,10 +384,10 @@
       "float_pct": 66.23,
       "q3_mv_yi": 593.04,
       "q3_mv_chg_pct": -15.27,
-      "close": 25.52,
-      "pct1d": -0.74,
-      "live_mv_yi": 494.1,
-      "day_pnl_yi": -3.68
+      "close": 25.57,
+      "pct1d": 0.2,
+      "live_mv_yi": 495.1,
+      "day_pnl_yi": 0.99
     },
     {
       "code": "sh.601336",
@@ -390,10 +399,10 @@
       "float_pct": 48.23,
       "q3_mv_yi": 566.76,
       "q3_mv_chg_pct": -5.55,
-      "close": 52.34,
-      "pct1d": 0.46,
-      "live_mv_yi": 526.4,
-      "day_pnl_yi": 2.41
+      "close": 52.12,
+      "pct1d": -0.42,
+      "live_mv_yi": 524.2,
+      "day_pnl_yi": -2.21
     },
     {
       "code": "sh.601066",
@@ -405,10 +414,10 @@
       "float_pct": 36.73,
       "q3_mv_yi": 549.51,
       "q3_mv_chg_pct": -20.78,
-      "close": 20.93,
-      "pct1d": -1.23,
-      "live_mv_yi": 499.4,
-      "day_pnl_yi": -6.22
+      "close": 20.95,
+      "pct1d": 0.1,
+      "live_mv_yi": 499.9,
+      "day_pnl_yi": 0.5
     },
     {
       "code": "sh.601939",
@@ -420,10 +429,10 @@
       "float_pct": 28.0,
       "q3_mv_yi": 297.06,
       "q3_mv_chg_pct": 14.85,
-      "close": 11.71,
-      "pct1d": 1.21,
-      "live_mv_yi": 314.5,
-      "day_pnl_yi": 3.76
+      "close": 11.66,
+      "pct1d": -0.43,
+      "live_mv_yi": 313.2,
+      "day_pnl_yi": -1.35
     },
     {
       "code": "sh.601318",
@@ -436,9 +445,9 @@
       "q3_mv_yi": 250.62,
       "q3_mv_chg_pct": 11.63,
       "close": 54.9,
-      "pct1d": 1.18,
+      "pct1d": 0.0,
       "live_mv_yi": 258.2,
-      "day_pnl_yi": 3.01
+      "day_pnl_yi": 0.0
     },
     {
       "code": "sz.000166",
@@ -451,9 +460,9 @@
       "q3_mv_yi": 247.73,
       "q3_mv_chg_pct": -0.45,
       "close": 4.23,
-      "pct1d": -0.7,
+      "pct1d": 0.0,
       "live_mv_yi": 239.2,
-      "day_pnl_yi": -1.69
+      "day_pnl_yi": 0.0
     },
     {
       "code": "sh.601628",
@@ -465,10 +474,10 @@
       "float_pct": 3.0,
       "q3_mv_yi": 229.1,
       "q3_mv_chg_pct": 3.82,
-      "close": 34.58,
-      "pct1d": 0.17,
-      "live_mv_yi": 215.9,
-      "day_pnl_yi": 0.37
+      "close": 34.4,
+      "pct1d": -0.52,
+      "live_mv_yi": 214.7,
+      "day_pnl_yi": -1.12
     },
     {
       "code": "sh.601088",
@@ -480,10 +489,10 @@
       "float_pct": 2.65,
       "q3_mv_yi": 208.74,
       "q3_mv_chg_pct": 22.44,
-      "close": 51.97,
-      "pct1d": 1.74,
-      "live_mv_yi": 226.9,
-      "day_pnl_yi": 3.88
+      "close": 51.85,
+      "pct1d": -0.23,
+      "live_mv_yi": 226.4,
+      "day_pnl_yi": -0.52
     },
     {
       "code": "sz.000333",
@@ -495,10 +504,10 @@
       "float_pct": 3.34,
       "q3_mv_yi": 184.19,
       "q3_mv_chg_pct": 6.05,
-      "close": 94.68,
-      "pct1d": 1.05,
-      "live_mv_yi": 217.7,
-      "day_pnl_yi": 2.26
+      "close": 94.26,
+      "pct1d": -0.44,
+      "live_mv_yi": 216.7,
+      "day_pnl_yi": -0.96
     },
     {
       "code": "sh.601328",
@@ -510,10 +519,10 @@
       "float_pct": 7.26,
       "q3_mv_yi": 146.6,
       "q3_mv_chg_pct": 20.53,
-      "close": 8.78,
-      "pct1d": 1.15,
-      "live_mv_yi": 166.1,
-      "day_pnl_yi": 1.89
+      "close": 8.77,
+      "pct1d": -0.11,
+      "live_mv_yi": 165.9,
+      "day_pnl_yi": -0.18
     },
     {
       "code": "sh.601998",
@@ -525,10 +534,10 @@
       "float_pct": 2.24,
       "q3_mv_yi": 82.97,
       "q3_mv_chg_pct": 31.31,
-      "close": 9.56,
-      "pct1d": 1.27,
-      "live_mv_yi": 87.2,
-      "day_pnl_yi": 1.09
+      "close": 9.57,
+      "pct1d": 0.1,
+      "live_mv_yi": 87.3,
+      "day_pnl_yi": 0.09
     },
     {
       "code": "sh.600795",
@@ -540,10 +549,10 @@
       "float_pct": 5.03,
       "q3_mv_yi": 47.9,
       "q3_mv_chg_pct": 14.35,
-      "close": 5.34,
-      "pct1d": 1.33,
-      "live_mv_yi": 47.9,
-      "day_pnl_yi": 0.63
+      "close": 5.31,
+      "pct1d": -0.56,
+      "live_mv_yi": 47.6,
+      "day_pnl_yi": -0.27
     }
   ]
 }
