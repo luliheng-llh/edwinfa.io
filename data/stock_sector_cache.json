@@ -110,5 +110,37 @@
       "水产养殖"
     ],
     "source": "新浪财经"
+  },
+  "sz.002212": {
+    "industry": "IT服务",
+    "sub_industry": "IT服务",
+    "concepts": [
+      "IT服务"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.000837": {
+    "industry": "机床工具",
+    "sub_industry": "机床工具",
+    "concepts": [
+      "机床工具"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.600293": {
+    "industry": "终端设备",
+    "sub_industry": "终端设备",
+    "concepts": [
+      "终端设备"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.000985": {
+    "industry": "其他化学制品",
+    "sub_industry": "其他化学制品",
+    "concepts": [
+      "其他化学制品"
+    ],
+    "source": "新浪财经"
   }
 }
