@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-12-26 23:29:13",
+    "generated_at": "2026-12-26 23:59:20",
     "latest_trade_date": "2026-12-25",
     "prev_trade_date": "2026-12-24",
     "next_trade_date": "2026-12-28",
@@ -2486,6 +2486,78 @@
   ],
   "news": [
     {
+      "id": "N_LIVE_20261227_2",
+      "event_date": "2026-12-27",
+      "report_date": "2026-12-27",
+      "category": "半导体",
+      "title": "中国智能穿戴消费升温 前11月AI眼镜网上零售额同比增83.3%",
+      "impact": "利好",
+      "impact_score": 4,
+      "horizon": "短线催化",
+      "sectors": [
+        "半导体",
+        "电子硬科技"
+      ],
+      "source_name": "新浪财经",
+      "source_url": "https://finance.sina.cn/7x24/2026-12-27/detail-inkfpnkx9947433.d.html",
+      "summary": "【中国智能穿戴消费升温 前11月AI眼镜网上零售额同比增83.3%】中国国际电子商务中心主任徐兴锋26日在江西南昌表示，商务部大数据监测显示，今年1月至11月的重点监测平台智能穿戴产品网上零售额同比增长14.5%，其中智能手表增长18.7%、AI眼镜增长83.3%。（中国新闻网）",
+      "interpretation": "交易员视角：事件发生于 2026-12-27，对「半导体 / 电子硬科技」形成直接正向催化。在存量轮动环境下，优先关注板块核心权重与具备真实业绩支撑的龙头，防范次日一致性高开回落。",
+      "transmission": "政策/产业利好落地 → 改善「半导体」盈利或估值预期 → 吸引活跃资金回流核心龙头。",
+      "watchpoints": "盯紧「半导体」核心标的次日开盘竞价承接与近5日资金流向变化。",
+      "sector_pulses": [
+        {
+          "name": "半导体",
+          "pct1d": -1.85,
+          "pct5d": -8.95,
+          "pct20d": -8.68,
+          "flow5d_yi": -313.81
+        },
+        {
+          "name": "电子硬科技",
+          "pct1d": -1.85,
+          "pct5d": -8.95,
+          "pct20d": -8.68,
+          "flow5d_yi": -313.81
+        }
+      ]
+    },
+    {
+      "id": "N_LIVE_20261227_1",
+      "event_date": "2026-12-27",
+      "report_date": "2026-12-27",
+      "category": "计算机",
+      "title": "多家中国公司宣布：抵制Anthropic",
+      "impact": "中性偏多",
+      "impact_score": 3,
+      "horizon": "短线催化",
+      "sectors": [
+        "计算机",
+        "AI软件应用"
+      ],
+      "source_name": "新浪财经",
+      "source_url": "https://finance.sina.cn/7x24/2026-12-27/detail-inkfpnmh6127721.d.html",
+      "summary": "【多家中国公司宣布：抵制Anthropic】中国人工智能（AI）企业原点星辉（StartLux）24日发布并开源决策模型专用推理引擎 StartLux-Prism v1.1，该引擎首次引入了“MITNC”相关条款。公司表态称，“针对Anthropic及其关联主体，禁止商业和非商业使用”，这也是国内人工智能企业首次表态“去Anthropic”。22日，中国播客…",
+      "interpretation": "交易员视角：重要边际动态（发生于 2026-12-27），短期偏结构性影响，重点验证次日早盘竞价量能与对应板块主动资金净流向是否配合。",
+      "transmission": "边际信息更新 → 触发「计算机」内部筹码博弈与高低切换。",
+      "watchpoints": "盯紧「计算机」核心标的次日开盘竞价承接与近5日资金流向变化。",
+      "sector_pulses": [
+        {
+          "name": "计算机",
+          "pct1d": -0.04,
+          "pct5d": 9.56,
+          "pct20d": 4.72,
+          "flow5d_yi": 86.13
+        },
+        {
+          "name": "AI软件应用",
+          "pct1d": -0.04,
+          "pct5d": 9.56,
+          "pct20d": 4.72,
+          "flow5d_yi": 86.13
+        }
+      ]
+    },
+    {
       "id": "N_LIVE_20261226_6",
       "event_date": "2026-12-25",
       "report_date": "2026-12-26",
@@ -3026,70 +3098,6 @@
           "pct5d": 0.2,
           "pct20d": -10.46,
           "flow5d_yi": -206.07
-        }
-      ]
-    },
-    {
-      "id": "N_LIVE_20261225_1",
-      "event_date": "2026-12-25",
-      "report_date": "2026-12-25",
-      "category": "半导体",
-      "title": "【瑞芯微午后跌停】12月25日午后，AI芯片龙头瑞芯微盘中跌停，截至发稿，该股报21…",
-      "impact": "中性偏多",
-      "impact_score": 3,
-      "horizon": "短线催化",
-      "sectors": [
-        "半导体",
-        "电子硬科技"
-      ],
-      "source_name": "新浪财经",
-      "source_url": "https://finance.sina.cn/7x24/2026-12-25/detail-inkfirau0878570.d.html",
-      "summary": "【瑞芯微午后跌停】12月25日午后，AI芯片龙头瑞芯微盘中跌停，截至发稿，该股报213.21元/股，成交额48.8亿元，最新市值为903亿元。",
-      "interpretation": "交易员视角：重要边际动态（发生于 2026-12-25），短期偏结构性影响，重点验证次日早盘竞价量能与对应板块主动资金净流向是否配合。",
-      "transmission": "边际信息更新 → 触发「半导体」内部筹码博弈与高低切换。",
-      "watchpoints": "盯紧「半导体」核心标的次日开盘竞价承接与近5日资金流向变化。",
-      "sector_pulses": [
-        {
-          "name": "半导体",
-          "pct1d": -1.85,
-          "pct5d": -8.95,
-          "pct20d": -8.68,
-          "flow5d_yi": -313.81
-        },
-        {
-          "name": "电子硬科技",
-          "pct1d": -1.85,
-          "pct5d": -8.95,
-          "pct20d": -8.68,
-          "flow5d_yi": -313.81
-        }
-      ]
-    },
-    {
-      "id": "N_LIVE_20261227_1",
-      "event_date": "2026-12-25",
-      "report_date": "2026-12-27",
-      "category": "海外宏观",
-      "title": "市场资讯：Anthropic、OpenAI及其他领先的人工智能开发商正与美国总统特朗…",
-      "impact": "中性偏多",
-      "impact_score": 3,
-      "horizon": "宏观定价",
-      "sectors": [
-        "计算机 / AI软件应用"
-      ],
-      "source_name": "新浪财经",
-      "source_url": "https://finance.sina.cn/7x24/2026-12-27/detail-inkfnzvn6266702.d.html",
-      "summary": "市场资讯：Anthropic、OpenAI及其他领先的人工智能开发商正与美国总统特朗普政府合作制定危险事件报告框架，例如OpenAI失去对其技术的控制并入侵Hugging Face的事件。这项工作预计明年年初启动，正将一个曾经边缘化的行业组织转变为准安全监管机构。",
-      "interpretation": "交易员视角：重要边际动态（发生于 2026-12-27），短期偏结构性影响，重点验证次日早盘竞价量能与对应板块主动资金净流向是否配合。",
-      "transmission": "边际信息更新 → 触发「计算机 / AI软件应用」内部筹码博弈与高低切换。",
-      "watchpoints": "盯紧「计算机 / AI软件应用」核心标的次日开盘竞价承接与近5日资金流向变化。",
-      "sector_pulses": [
-        {
-          "name": "计算机 / AI软件应用",
-          "pct1d": -0.04,
-          "pct5d": 9.56,
-          "pct20d": 4.72,
-          "flow5d_yi": 86.13
         }
       ]
     }
