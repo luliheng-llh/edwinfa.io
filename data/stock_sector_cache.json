@@ -150,5 +150,29 @@
       "其它专用机械"
     ],
     "source": "新浪财经"
+  },
+  "sh.600868": {
+    "industry": "水电",
+    "sub_industry": "水电",
+    "concepts": [
+      "水电"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.002645": {
+    "industry": "机械设备",
+    "sub_industry": "机械设备",
+    "concepts": [
+      "机械设备"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.600120": {
+    "industry": "多元金融",
+    "sub_industry": "多元金融",
+    "concepts": [
+      "多元金融"
+    ],
+    "source": "新浪财经"
   }
 }
