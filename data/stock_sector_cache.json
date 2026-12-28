@@ -174,5 +174,13 @@
       "多元金融"
     ],
     "source": "新浪财经"
+  },
+  "sz.002235": {
+    "industry": "造纸",
+    "sub_industry": "造纸",
+    "concepts": [
+      "造纸"
+    ],
+    "source": "新浪财经"
   }
 }
