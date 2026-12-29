@@ -190,5 +190,53 @@
       "IT服务"
     ],
     "source": "新浪财经"
+  },
+  "sz.002491": {
+    "industry": "通信传输设备",
+    "sub_industry": "通信传输设备",
+    "concepts": [
+      "通信传输设备"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.002520": {
+    "industry": "机床工具",
+    "sub_industry": "机床工具",
+    "concepts": [
+      "机床工具"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.603169": {
+    "industry": "冶金矿采化工设备",
+    "sub_industry": "冶金矿采化工设备",
+    "concepts": [
+      "冶金矿采化工设备"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.003016": {
+    "industry": "女装",
+    "sub_industry": "女装",
+    "concepts": [
+      "女装"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.600665": {
+    "industry": "房地产开发",
+    "sub_industry": "房地产开发",
+    "concepts": [
+      "房地产开发"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.002485": {
+    "industry": "男装",
+    "sub_industry": "男装",
+    "concepts": [
+      "男装"
+    ],
+    "source": "新浪财经"
   }
 }
