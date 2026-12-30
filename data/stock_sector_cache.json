@@ -238,5 +238,77 @@
       "男装"
     ],
     "source": "新浪财经"
+  },
+  "sz.002439": {
+    "industry": "软件开发",
+    "sub_industry": "软件开发",
+    "concepts": [
+      "软件开发"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.000721": {
+    "industry": "餐饮",
+    "sub_industry": "餐饮",
+    "concepts": [
+      "餐饮"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.300779": {
+    "industry": "环保工程及服务",
+    "sub_industry": "环保工程及服务",
+    "concepts": [
+      "环保工程及服务"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.003029": {
+    "industry": "软件开发",
+    "sub_industry": "软件开发",
+    "concepts": [
+      "软件开发"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.000402": {
+    "industry": "房地产开发",
+    "sub_industry": "房地产开发",
+    "concepts": [
+      "房地产开发"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.000590": {
+    "industry": "中药",
+    "sub_industry": "中药",
+    "concepts": [
+      "中药"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.688201": {
+    "industry": "软件开发",
+    "sub_industry": "软件开发",
+    "concepts": [
+      "软件开发"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.002912": {
+    "industry": "计算机设备",
+    "sub_industry": "计算机设备",
+    "concepts": [
+      "计算机设备"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.600734": {
+    "industry": "终端设备",
+    "sub_industry": "终端设备",
+    "concepts": [
+      "终端设备"
+    ],
+    "source": "新浪财经"
   }
 }
