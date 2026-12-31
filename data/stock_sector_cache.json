@@ -318,5 +318,29 @@
       "汽车零部件"
     ],
     "source": "新浪财经"
+  },
+  "sh.600850": {
+    "industry": "计算机",
+    "sub_industry": "计算机",
+    "concepts": [
+      "计算机"
+    ],
+    "source": "新浪财经"
+  },
+  "sz.000020": {
+    "industry": "电子系统组装",
+    "sub_industry": "电子系统组装",
+    "concepts": [
+      "电子系统组装"
+    ],
+    "source": "新浪财经"
+  },
+  "sh.601068": {
+    "industry": "建筑装饰",
+    "sub_industry": "建筑装饰",
+    "concepts": [
+      "建筑装饰"
+    ],
+    "source": "新浪财经"
   }
 }
